@@ -62,6 +62,18 @@ def load_replay_buffer_size(path: Path | None = None) -> int:
     return capacity
 
 
+def load_episodic_memory_enabled(path: Path | None = None) -> bool:
+    config_path = path or DEFAULT_CONFIG_PATH
+    document = _read_configuration(config_path)
+    memory = document.get("memory")
+    if not isinstance(memory, dict):
+        raise TypeError(f"Expected a memory mapping in {config_path}.")
+    enabled = memory.get("episodic_enabled")
+    if type(enabled) is not bool:
+        raise TypeError("memory.episodic_enabled must be a boolean.")
+    return enabled
+
+
 def _read_configuration(path: Path) -> dict[str, object]:
     document = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(document, dict):

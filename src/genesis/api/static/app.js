@@ -129,6 +129,10 @@ function render(snapshot) {
   setText("working-bytes", memoryValue(memory.working, "bytes", formatBytes));
   setText("episodic-items", memoryValue(memory.episodic, "items", formatNumber));
   setText("episodic-bytes", memoryValue(memory.episodic, "bytes", formatBytes));
+  setText(
+    "episodic-memory-status",
+    memory.episodic.status === "available" ? "ATIVA" : "DESATIVADA",
+  );
   setText("semantic-items", memoryValue(memory.semantic, "items", formatNumber));
   setText("semantic-bytes", memoryValue(memory.semantic, "bytes", formatBytes));
   setText("checkpoint-count", memoryValue(storage.checkpoints, "count", formatNumber));

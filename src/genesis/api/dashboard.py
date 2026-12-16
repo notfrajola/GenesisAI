@@ -124,6 +124,17 @@ def build_dashboard_snapshot(
         if conversation_store is not None
         else {"items": None, "capacity": None}
     )
+    episodic_memory = (
+        conversation_store.episodic_memory_stats()
+        if conversation_store is not None
+        else {"items": None, "bytes": None}
+    )
+    if conversation_store is None:
+        episodic_memory_status = "unavailable"
+    elif conversation_store.episodic_memory_enabled:
+        episodic_memory_status = "available"
+    else:
+        episodic_memory_status = "disabled"
     timeline = []
     if conversations:
         timeline = [
@@ -179,7 +190,10 @@ def build_dashboard_snapshot(
         },
         "memory": {
             "working": {"status": "not_implemented", "items": None, "bytes": None},
-            "episodic": {"status": "not_implemented", "items": None, "bytes": None},
+            "episodic": {
+                "status": episodic_memory_status,
+                **episodic_memory,
+            },
             "semantic": {"status": "disabled", "items": None, "bytes": None},
         },
         "activity": {

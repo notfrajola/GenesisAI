@@ -29,6 +29,7 @@ Base local: `http://127.0.0.1:8765`
 | `GET` | `/api/training-events?status=pending_review` | Lista eventos de correção com proveniência, filtrados por estado. |
 | `POST` | `/api/training-events/{id}/review` | Aprova ou rejeita explicitamente um evento. Corpo: `{"decision":"approved"}` ou `{"decision":"rejected"}`. |
 | `GET` | `/api/replay-buffer?limit=100` | Inspeciona exemplos aprovados atualmente mantidos no replay buffer. |
+| `GET` | `/api/episodic-memories?limit=100&offset=0` | Lista mensagens e correções indexadas como episódios locais. |
 | `GET` | `/` | Abre o dashboard visual local. |
 | `GET` | `/api/dashboard/summary` | Retorna métricas disponíveis e o estado dos componentes. |
 | `WS` | `/ws/dashboard` | Envia uma atualização do resumo a cada solicitação `refresh` do cliente. |
@@ -42,6 +43,19 @@ Uma correção somente pode apontar para uma mensagem com papel `assistant`. Cad
 Eventos sem snapshot de contexto (por exemplo, respostas antigas anteriores a esta versão) são preservados como `ineligible`; eles não podem ser aprovados. Eventos elegíveis precisam ser aprovados ou rejeitados explicitamente em `/docs`. A aprovação insere o exemplo no replay buffer persistente, limitado por `training.replay_buffer_size` em `config/genesis.yaml`; ao atingir o limite, o exemplo mais antigo sai do buffer, mas seu evento de origem continua preservado. Aprovar **não treina** o modelo. `training_enabled` permanece `false`.
 
 Os históricos são isolados por conversa. A API não oferece exclusão de conversas nesta etapa. A interface e a API devem permanecer locais; inicie o servidor vinculado a `127.0.0.1`, nunca a `0.0.0.0`.
+
+Mensagens de usuário, respostas do Genesis e correções são indexadas
+automaticamente como episódios, inclusive mensagens existentes ao iniciar a
+versão pela primeira vez. `GET /api/episodic-memories` retorna os registros mais
+recentes, com `limit` entre 1 e 500 e `offset` não negativo. O índice referencia
+os textos já armazenados em vez de duplicá-los. Essa etapa não resume, classifica,
+treina nem injeta episódios no prompt do modelo; a política de retenção será
+implementada separadamente.
+
+A captura respeita `memory.episodic_enabled` em `config/genesis.yaml`. Quando
+desativada, novas mensagens e correções não são indexadas; episódios existentes
+continuam consultáveis. Mensagens criadas durante o período desativado não são
+indexadas retroativamente ao reativar a opção.
 
 Ao abrir a seção Conversas pela primeira vez, o dashboard reutiliza as duas primeiras conversas existentes e cria as que faltarem, com os títulos `Chat 1` e `Chat 2`. A interface mantém os dois históricos separados.
 

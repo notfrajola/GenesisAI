@@ -138,6 +138,30 @@ Guarde a saída completa dos comandos e compartilhe-a para registrar o resultado
 
 ## Testar a API local de conversas
 
+## Validar memória episódica
+
+Depois de atualizar `main`, execute os testes focados na máquina RTX 4080 (não
+iniciam treinamento nem alteram o banco real):
+
+```powershell
+cd C:\AI\GenesisAI
+git pull origin main
+$env:PYTHONPATH = (Resolve-Path .\src).Path
+.\.venv\Scripts\python.exe -m pytest -v tests\test_episodic_memory.py tests\test_configuration.py tests\test_dashboard.py
+```
+
+Para experimentar a API, reinicie o servidor local com a versão atualizada e,
+em outra janela do PowerShell, consulte os episódios persistidos:
+
+```powershell
+Invoke-RestMethod "http://127.0.0.1:8765/api/episodic-memories?limit=20&offset=0"
+```
+
+Na primeira inicialização com `memory.episodic_enabled: true`, mensagens e
+correções já existentes são indexadas automaticamente. A captura não treina nem
+altera pesos. O campo de configuração pode desativar a indexação de novas
+mensagens; episódios já indexados continuam consultáveis.
+
 Após atualizar `main` e instalar as dependências acima:
 
 ```powershell

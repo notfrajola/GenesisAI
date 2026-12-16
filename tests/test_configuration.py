@@ -2,6 +2,7 @@ import pytest
 
 from genesis.core.configuration import (
     GenesisConfig,
+    load_episodic_memory_enabled,
     load_model_config,
     load_replay_buffer_size,
 )
@@ -35,3 +36,18 @@ def test_model_configuration_rejects_invalid_dimensions(tmp_path) -> None:
 
 def test_replay_buffer_size_comes_from_project_configuration() -> None:
     assert load_replay_buffer_size() == 10_000
+
+
+def test_episodic_memory_setting_is_a_validated_boolean(tmp_path) -> None:
+    config_path = tmp_path / "memory.yaml"
+    config_path.write_text("memory:\n  episodic_enabled: false\n", encoding="utf-8")
+
+    assert load_episodic_memory_enabled() is True
+    assert load_episodic_memory_enabled(config_path) is False
+
+    config_path.write_text(
+        "memory:\n  episodic_enabled: not-a-boolean\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(TypeError, match="must be a boolean"):
+        load_episodic_memory_enabled(config_path)

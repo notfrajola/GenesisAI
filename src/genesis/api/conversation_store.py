@@ -47,12 +47,19 @@ def read_approved_replay_examples(
 
 class ConversationStore:
     def __init__(
-        self, database_path: Path, replay_buffer_capacity: int = 10_000
+        self,
+        database_path: Path,
+        replay_buffer_capacity: int = 10_000,
+        *,
+        episodic_memory_enabled: bool = True,
     ) -> None:
         if type(replay_buffer_capacity) is not int or replay_buffer_capacity < 1:
             raise ValueError("replay_buffer_capacity must be a positive integer.")
+        if type(episodic_memory_enabled) is not bool:
+            raise TypeError("episodic_memory_enabled must be a boolean.")
         self.database_path = database_path
         self.replay_buffer_capacity = replay_buffer_capacity
+        self.episodic_memory_enabled = episodic_memory_enabled
         self.database_path.parent.mkdir(parents=True, exist_ok=True)
         self.initialize()
 
@@ -72,6 +79,15 @@ class ConversationStore:
 
     def initialize(self) -> None:
         with self._connection() as connection:
+            episodic_table_existed = (
+                connection.execute(
+                    """
+                    SELECT 1 FROM sqlite_master
+                    WHERE type = 'table' AND name = 'episodic_memories'
+                    """
+                ).fetchone()
+                is not None
+            )
             connection.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS conversations (
@@ -146,10 +162,27 @@ class ConversationStore:
                 );
                 CREATE INDEX IF NOT EXISTS replay_buffer_order
                     ON replay_buffer(enqueued_at, sequence);
+                CREATE TABLE IF NOT EXISTS episodic_memories (
+                    id TEXT PRIMARY KEY,
+                    conversation_id TEXT NOT NULL
+                        REFERENCES conversations(id),
+                    message_id TEXT UNIQUE REFERENCES messages(id),
+                    correction_id TEXT UNIQUE REFERENCES corrections(id),
+                    created_at TEXT NOT NULL,
+                    CHECK (
+                        (message_id IS NOT NULL AND correction_id IS NULL)
+                        OR
+                        (message_id IS NULL AND correction_id IS NOT NULL)
+                    )
+                );
+                CREATE INDEX IF NOT EXISTS episodic_memories_created
+                    ON episodic_memories(created_at, id);
                 """
             )
             self._backfill_training_events(connection)
             self._backfill_replay_buffer(connection)
+            if self.episodic_memory_enabled and not episodic_table_existed:
+                self._backfill_episodic_memories(connection)
 
     @staticmethod
     def _backfill_training_events(connection: sqlite3.Connection) -> None:
@@ -196,6 +229,28 @@ class ConversationStore:
             """
         )
         self._prune_replay_buffer(connection)
+
+    @staticmethod
+    def _backfill_episodic_memories(connection: sqlite3.Connection) -> None:
+        connection.execute(
+            """
+            INSERT OR IGNORE INTO episodic_memories (
+                id, conversation_id, message_id, correction_id, created_at
+            )
+            SELECT lower(hex(randomblob(16))), conversation_id, id, NULL, created_at
+            FROM messages
+            """
+        )
+        connection.execute(
+            """
+            INSERT OR IGNORE INTO episodic_memories (
+                id, conversation_id, message_id, correction_id, created_at
+            )
+            SELECT lower(hex(randomblob(16))), m.conversation_id, NULL, c.id, c.created_at
+            FROM corrections AS c
+            JOIN messages AS m ON m.id = c.message_id
+            """
+        )
 
     def _prune_replay_buffer(self, connection: sqlite3.Connection) -> None:
         count = connection.execute(
@@ -395,6 +450,15 @@ class ConversationStore:
                     reply_to_message_id,
                 ),
             )
+            if self.episodic_memory_enabled:
+                connection.execute(
+                    """
+                    INSERT INTO episodic_memories (
+                        id, conversation_id, message_id, correction_id, created_at
+                    ) VALUES (?, ?, ?, NULL, ?)
+                    """,
+                    (str(uuid4()), conversation_id, message_id, now),
+                )
             connection.execute(
                 "UPDATE conversations SET updated_at = ? WHERE id = ?",
                 (now, conversation_id),
@@ -433,6 +497,15 @@ class ConversationStore:
                 """,
                 (correction_id, message_id, corrected_content, now),
             )
+            if self.episodic_memory_enabled:
+                connection.execute(
+                    """
+                    INSERT INTO episodic_memories (
+                        id, conversation_id, message_id, correction_id, created_at
+                    ) VALUES (?, ?, NULL, ?, ?)
+                    """,
+                    (str(uuid4()), message["conversation_id"], correction_id, now),
+                )
             eligible = bool(
                 message["prompt_snapshot"] and message["reply_to_message_id"]
             )
@@ -598,3 +671,47 @@ class ConversationStore:
                 "SELECT COUNT(*) AS count FROM replay_buffer"
             ).fetchone()["count"]
         return {"items": count, "capacity": self.replay_buffer_capacity}
+
+    def list_episodic_memories(
+        self, *, limit: int = 100, offset: int = 0
+    ) -> list[dict[str, object]]:
+        if type(limit) is not int or not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500.")
+        if type(offset) is not int or offset < 0:
+            raise ValueError("offset must be a nonnegative integer.")
+        with self._connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT e.id, e.conversation_id, e.created_at,
+                       COALESCE(e.message_id, e.correction_id) AS source_id,
+                       CASE WHEN e.message_id IS NULL
+                           THEN 'correction' ELSE 'message' END AS source_kind,
+                       COALESCE(m.role, 'correction') AS role,
+                       COALESCE(m.content, c.corrected_content) AS content
+                FROM episodic_memories AS e
+                LEFT JOIN messages AS m ON m.id = e.message_id
+                LEFT JOIN corrections AS c ON c.id = e.correction_id
+                ORDER BY e.created_at DESC, e.id DESC
+                LIMIT ? OFFSET ?
+                """,
+                (limit, offset),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def episodic_memory_stats(self) -> dict[str, int]:
+        with self._connection() as connection:
+            row = connection.execute(
+                """
+                SELECT COUNT(*) AS items,
+                       COALESCE(
+                           SUM(length(CAST(
+                               COALESCE(m.content, c.corrected_content) AS BLOB
+                           ))),
+                           0
+                       ) AS bytes
+                FROM episodic_memories AS e
+                LEFT JOIN messages AS m ON m.id = e.message_id
+                LEFT JOIN corrections AS c ON c.id = e.correction_id
+                """
+            ).fetchone()
+        return {"items": row["items"], "bytes": row["bytes"]}

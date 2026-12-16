@@ -30,7 +30,7 @@
 - [x] Avaliação held-out com rejeição de regressão e baseline preservado.
 
 ## Fase 4: Memória e Moral
-- [ ] Memória episódica.
+- [x] Memória episódica.
 - [ ] Política de retenção auditável.
 - [ ] Modelo Moral independente.
 - [ ] Consolidação e arquivamento reversível.

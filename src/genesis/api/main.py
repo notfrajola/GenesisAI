@@ -26,6 +26,7 @@ from genesis.api.conversation_store import (
 from genesis.api.dashboard import build_dashboard_snapshot
 from genesis.core.configuration import (
     GenesisConfig,
+    load_episodic_memory_enabled,
     load_model_config,
     load_replay_buffer_size,
 )
@@ -100,6 +101,16 @@ class ReplayExampleRecord(BaseModel):
     prompt_snapshot: str
     target_text: str
     enqueued_at: str
+
+
+class EpisodicMemoryRecord(BaseModel):
+    id: str
+    conversation_id: str
+    created_at: str
+    source_id: str
+    source_kind: Literal["message", "correction"]
+    role: Literal["user", "assistant", "correction"]
+    content: str
 
 
 class TrainingEventDecision(BaseModel):
@@ -177,6 +188,7 @@ def create_app(
         application.state.conversation_store = ConversationStore(
             database_path or _database_path(),
             replay_buffer_capacity=load_replay_buffer_size(),
+            episodic_memory_enabled=load_episodic_memory_enabled(),
         )
         application.state.generation_model = None
         application.state.generation_device = None
@@ -426,6 +438,17 @@ def create_app(
         limit: Annotated[int, Query(ge=1, le=500)] = 100,
     ) -> list[dict[str, object]]:
         return store.list_replay_examples(limit=limit)
+
+    @application.get(
+        "/api/episodic-memories",
+        response_model=list[EpisodicMemoryRecord],
+    )
+    async def list_episodic_memories(
+        store: Annotated[ConversationStore, Depends(get_store)],
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> list[dict[str, object]]:
+        return store.list_episodic_memories(limit=limit, offset=offset)
 
     return application
 
