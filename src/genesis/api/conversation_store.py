@@ -11,6 +11,10 @@ class InvalidCorrectionTarget(ValueError):
     """Raised when a correction does not reference an assistant message."""
 
 
+class InvalidTrainingEventDecision(ValueError):
+    """Raised when a training event is not eligible for the requested decision."""
+
+
 class ConversationStore:
     def __init__(self, database_path: Path) -> None:
         self.database_path = database_path
@@ -46,7 +50,9 @@ class ConversationStore:
                     conversation_id TEXT NOT NULL REFERENCES conversations(id),
                     role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
                     content TEXT NOT NULL,
-                    created_at TEXT NOT NULL
+                    created_at TEXT NOT NULL,
+                    prompt_snapshot TEXT,
+                    reply_to_message_id TEXT
                 );
                 CREATE INDEX IF NOT EXISTS messages_conversation_created
                     ON messages(conversation_id, created_at, id);
@@ -59,6 +65,78 @@ class ConversationStore:
                 CREATE INDEX IF NOT EXISTS corrections_message_created
                     ON corrections(message_id, created_at, id);
                 """
+            )
+            message_columns = {
+                row["name"] for row in connection.execute("PRAGMA table_info(messages)")
+            }
+            if "prompt_snapshot" not in message_columns:
+                connection.execute(
+                    "ALTER TABLE messages ADD COLUMN prompt_snapshot TEXT"
+                )
+            if "reply_to_message_id" not in message_columns:
+                connection.execute(
+                    "ALTER TABLE messages ADD COLUMN reply_to_message_id TEXT"
+                )
+            connection.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS training_events (
+                    id TEXT PRIMARY KEY,
+                    correction_id TEXT NOT NULL UNIQUE REFERENCES corrections(id),
+                    conversation_id TEXT NOT NULL REFERENCES conversations(id),
+                    source_user_message_id TEXT REFERENCES messages(id),
+                    source_assistant_message_id TEXT NOT NULL REFERENCES messages(id),
+                    source_kind TEXT NOT NULL CHECK (source_kind = 'explicit_correction'),
+                    prompt_snapshot TEXT,
+                    target_text TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK (
+                        status IN ('pending_review', 'approved', 'rejected', 'ineligible')
+                    ),
+                    created_at TEXT NOT NULL,
+                    reviewed_at TEXT,
+                    CHECK (
+                        (status = 'ineligible' AND
+                            (prompt_snapshot IS NULL OR source_user_message_id IS NULL))
+                        OR
+                        (status != 'ineligible' AND
+                            prompt_snapshot IS NOT NULL AND source_user_message_id IS NOT NULL)
+                    )
+                );
+                CREATE INDEX IF NOT EXISTS training_events_status_created
+                    ON training_events(status, created_at, id);
+                """
+            )
+            self._backfill_training_events(connection)
+
+    @staticmethod
+    def _backfill_training_events(connection: sqlite3.Connection) -> None:
+        rows = connection.execute(
+            """
+            SELECT c.id AS correction_id, c.corrected_content, c.created_at,
+                   m.id AS assistant_message_id, m.conversation_id
+            FROM corrections AS c
+            JOIN messages AS m ON m.id = c.message_id
+            LEFT JOIN training_events AS e ON e.correction_id = c.id
+            WHERE e.id IS NULL
+            """
+        ).fetchall()
+        for row in rows:
+            connection.execute(
+                """
+                INSERT INTO training_events (
+                    id, correction_id, conversation_id, source_user_message_id,
+                    source_assistant_message_id, source_kind, prompt_snapshot,
+                    target_text, status, created_at, reviewed_at
+                ) VALUES (?, ?, ?, NULL, ?, 'explicit_correction', NULL, ?,
+                          'ineligible', ?, NULL)
+                """,
+                (
+                    str(uuid4()),
+                    row["correction_id"],
+                    row["conversation_id"],
+                    row["assistant_message_id"],
+                    row["corrected_content"],
+                    row["created_at"],
+                ),
             )
 
     @staticmethod
@@ -120,16 +198,20 @@ class ConversationStore:
             corrections = connection.execute(
                 """
                 SELECT corrections.id, corrections.message_id,
-                       corrections.corrected_content, corrections.created_at
+                       corrections.corrected_content, corrections.created_at,
+                       training_events.id AS training_event_id,
+                       training_events.status AS training_event_status
                 FROM corrections
                 JOIN messages ON messages.id = corrections.message_id
+                LEFT JOIN training_events
+                    ON training_events.correction_id = corrections.id
                 WHERE messages.conversation_id = ?
                 ORDER BY corrections.created_at, corrections.id
                 """,
                 (conversation_id,),
             ).fetchall()
 
-        corrections_by_message: dict[str, list[dict[str, str]]] = {}
+        corrections_by_message: dict[str, list[dict[str, str | None]]] = {}
         for correction in corrections:
             corrections_by_message.setdefault(correction["message_id"], []).append(
                 {
@@ -138,6 +220,8 @@ class ConversationStore:
                     "corrected_content": correction["corrected_content"],
                     "created_at": correction["created_at"],
                     "status": "recorded_not_trained",
+                    "training_event_id": correction["training_event_id"],
+                    "training_event_status": correction["training_event_status"],
                 }
             )
         return {
@@ -159,12 +243,33 @@ class ConversationStore:
         return message
 
     def add_assistant_message(
-        self, conversation_id: str, content: str
+        self,
+        conversation_id: str,
+        content: str,
+        *,
+        prompt_snapshot: str | None = None,
+        reply_to_message_id: str | None = None,
     ) -> dict[str, str] | None:
-        return self._add_message(conversation_id, "assistant", content)
+        if (prompt_snapshot is None) != (reply_to_message_id is None):
+            raise ValueError(
+                "Prompt snapshot and source user message ID must be provided together."
+            )
+        return self._add_message(
+            conversation_id,
+            "assistant",
+            content,
+            prompt_snapshot=prompt_snapshot,
+            reply_to_message_id=reply_to_message_id,
+        )
 
     def _add_message(
-        self, conversation_id: str, role: str, content: str
+        self,
+        conversation_id: str,
+        role: str,
+        content: str,
+        *,
+        prompt_snapshot: str | None = None,
+        reply_to_message_id: str | None = None,
     ) -> dict[str, str] | None:
         message_id = str(uuid4())
         now = self._now()
@@ -174,12 +279,40 @@ class ConversationStore:
             ).fetchone()
             if exists is None:
                 return None
+            if reply_to_message_id is not None:
+                source = connection.execute(
+                    """
+                    SELECT role, conversation_id FROM messages WHERE id = ?
+                    """,
+                    (reply_to_message_id,),
+                ).fetchone()
+                if (
+                    source is None
+                    or source["role"] != "user"
+                    or source["conversation_id"] != conversation_id
+                ):
+                    raise ValueError(
+                        "Assistant provenance must reference a user message "
+                        "in the same conversation."
+                    )
+            if prompt_snapshot is not None and not prompt_snapshot:
+                raise ValueError("Prompt snapshot must not be empty.")
             connection.execute(
                 """
-                INSERT INTO messages (id, conversation_id, role, content, created_at)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO messages (
+                    id, conversation_id, role, content, created_at,
+                    prompt_snapshot, reply_to_message_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
-                (message_id, conversation_id, role, content, now),
+                (
+                    message_id,
+                    conversation_id,
+                    role,
+                    content,
+                    now,
+                    prompt_snapshot,
+                    reply_to_message_id,
+                ),
             )
             connection.execute(
                 "UPDATE conversations SET updated_at = ? WHERE id = ?",
@@ -200,7 +333,10 @@ class ConversationStore:
         now = self._now()
         with self._connection() as connection:
             message = connection.execute(
-                "SELECT role, conversation_id FROM messages WHERE id = ?",
+                """
+                SELECT role, conversation_id, prompt_snapshot, reply_to_message_id
+                FROM messages WHERE id = ?
+                """,
                 (message_id,),
             ).fetchone()
             if message is None:
@@ -216,6 +352,30 @@ class ConversationStore:
                 """,
                 (correction_id, message_id, corrected_content, now),
             )
+            eligible = bool(
+                message["prompt_snapshot"] and message["reply_to_message_id"]
+            )
+            event_id = str(uuid4())
+            connection.execute(
+                """
+                INSERT INTO training_events (
+                    id, correction_id, conversation_id, source_user_message_id,
+                    source_assistant_message_id, source_kind, prompt_snapshot,
+                    target_text, status, created_at, reviewed_at
+                ) VALUES (?, ?, ?, ?, ?, 'explicit_correction', ?, ?, ?, ?, NULL)
+                """,
+                (
+                    event_id,
+                    correction_id,
+                    message["conversation_id"],
+                    message["reply_to_message_id"] if eligible else None,
+                    message_id,
+                    message["prompt_snapshot"] if eligible else None,
+                    corrected_content,
+                    "pending_review" if eligible else "ineligible",
+                    now,
+                ),
+            )
             connection.execute(
                 "UPDATE conversations SET updated_at = ? WHERE id = ?",
                 (now, message["conversation_id"]),
@@ -226,4 +386,67 @@ class ConversationStore:
             "corrected_content": corrected_content,
             "created_at": now,
             "status": "recorded_not_trained",
+            "training_event_id": event_id,
+            "training_event_status": "pending_review" if eligible else "ineligible",
         }
+
+    def list_training_events(
+        self, *, status: str | None = None, limit: int = 100
+    ) -> list[dict[str, str | None]]:
+        if type(limit) is not int or not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500.")
+        if status is not None and status not in {
+            "pending_review",
+            "approved",
+            "rejected",
+            "ineligible",
+        }:
+            raise ValueError("Unknown training event status.")
+        query = """
+            SELECT id, correction_id, conversation_id, source_user_message_id,
+                   source_assistant_message_id, source_kind, prompt_snapshot,
+                   target_text, status, created_at, reviewed_at
+            FROM training_events
+        """
+        parameters: tuple[str | int, ...] = ()
+        if status is not None:
+            query += " WHERE status = ?"
+            parameters = (status,)
+        query += " ORDER BY created_at, id LIMIT ?"
+        parameters += (limit,)
+        with self._connection() as connection:
+            rows = connection.execute(query, parameters).fetchall()
+        return [dict(row) for row in rows]
+
+    def review_training_event(
+        self, event_id: str, decision: str
+    ) -> dict[str, str | None] | None:
+        if decision not in {"approved", "rejected"}:
+            raise ValueError("decision must be approved or rejected.")
+        with self._connection() as connection:
+            event = connection.execute(
+                "SELECT status FROM training_events WHERE id = ?", (event_id,)
+            ).fetchone()
+            if event is None:
+                return None
+            if event["status"] != "pending_review":
+                raise InvalidTrainingEventDecision(
+                    "Only eligible events pending review can be approved or rejected."
+                )
+            connection.execute(
+                """
+                UPDATE training_events SET status = ?, reviewed_at = ?
+                WHERE id = ?
+                """,
+                (decision, self._now(), event_id),
+            )
+            reviewed = connection.execute(
+                """
+                SELECT id, correction_id, conversation_id, source_user_message_id,
+                       source_assistant_message_id, source_kind, prompt_snapshot,
+                       target_text, status, created_at, reviewed_at
+                FROM training_events WHERE id = ?
+                """,
+                (event_id,),
+            ).fetchone()
+        return dict(reviewed)

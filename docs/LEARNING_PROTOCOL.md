@@ -16,13 +16,14 @@ Somente sinais com alvo identificável entram no treinamento supervisionado. Uma
 ## Pipeline
 
 1. Registrar evento bruto e proveniência.
-2. Identificar se há alvo de treinamento ou apenas contexto.
-3. Validar formato e consistência.
-4. Adicionar exemplos elegíveis ao replay buffer.
-5. Treinar em pequenos lotes.
-6. Medir loss de treino e validação.
-7. Comparar regressões em exemplos anteriores.
-8. Salvar checkpoint apenas se a política de aceitação for satisfeita.
+2. Separar observações, gerações e correções explícitas.
+3. Exigir revisão/aprovação explícita para tornar uma correção elegível.
+4. Validar formato, contexto e consistência da origem.
+5. Adicionar exemplos aprovados ao replay buffer.
+6. Treinar um candidato offline em pequenos lotes.
+7. Medir loss de treino e validação.
+8. Comparar regressões em exemplos anteriores.
+9. Salvar checkpoint candidato somente se a política de aceitação for satisfeita.
 
 ## Proteções contra esquecimento e auto-reforço
 
@@ -32,6 +33,7 @@ Somente sinais com alvo identificável entram no treinamento supervisionado. Uma
 - Limitar tamanho e frequência das atualizações.
 - Permitir rollback para checkpoint anterior.
 - Registrar a origem de cada alvo de treinamento.
+- Uma aprovação de evento autoriza somente a elegibilidade; não inicia treino.
 
 ## Limite de expectativa
 

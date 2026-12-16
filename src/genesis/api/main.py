@@ -7,6 +7,7 @@ from fastapi import (
     Depends,
     FastAPI,
     HTTPException,
+    Query,
     Request,
     WebSocket,
     WebSocketDisconnect,
@@ -17,7 +18,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
 from genesis import __version__
-from genesis.api.conversation_store import ConversationStore, InvalidCorrectionTarget
+from genesis.api.conversation_store import (
+    ConversationStore,
+    InvalidCorrectionTarget,
+    InvalidTrainingEventDecision,
+)
 from genesis.api.dashboard import build_dashboard_snapshot
 from genesis.core.configuration import GenesisConfig, load_model_config
 
@@ -61,6 +66,28 @@ class CorrectionRecord(BaseModel):
     corrected_content: str
     created_at: str
     status: Literal["recorded_not_trained"]
+    training_event_id: str | None = None
+    training_event_status: Literal[
+        "pending_review", "approved", "rejected", "ineligible"
+    ] | None = None
+
+
+class TrainingEventRecord(BaseModel):
+    id: str
+    correction_id: str
+    conversation_id: str
+    source_user_message_id: str | None
+    source_assistant_message_id: str
+    source_kind: Literal["explicit_correction"]
+    prompt_snapshot: str | None
+    target_text: str
+    status: Literal["pending_review", "approved", "rejected", "ineligible"]
+    created_at: str
+    reviewed_at: str | None
+
+
+class TrainingEventDecision(BaseModel):
+    decision: Literal["approved", "rejected"]
 
 
 class MessageRecord(BaseModel):
@@ -296,7 +323,10 @@ def create_app(
                 model, prompt, max_new_bytes=MAX_CHAT_GENERATION_BYTES
             )
             assistant_message = store.add_assistant_message(
-                conversation_id, generated_content
+                conversation_id,
+                generated_content,
+                prompt_snapshot=prompt,
+                reply_to_message_id=message["id"],
             )
             if assistant_message is None:
                 raise HTTPException(
@@ -330,7 +360,7 @@ def create_app(
         message_id: str,
         request: TextSubmission,
         store: Annotated[ConversationStore, Depends(get_store)],
-    ) -> dict[str, str]:
+    ) -> dict[str, str | None]:
         try:
             correction = store.add_correction(message_id, request.content)
         except InvalidCorrectionTarget as error:
@@ -338,6 +368,37 @@ def create_app(
         if correction is None:
             raise HTTPException(status_code=404, detail="Mensagem nao encontrada.")
         return correction
+
+    @application.get(
+        "/api/training-events",
+        response_model=list[TrainingEventRecord],
+    )
+    async def list_training_events(
+        store: Annotated[ConversationStore, Depends(get_store)],
+        status_filter: Annotated[
+            Literal["pending_review", "approved", "rejected", "ineligible"] | None,
+            Query(alias="status"),
+        ] = None,
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    ) -> list[dict[str, str | None]]:
+        return store.list_training_events(status=status_filter, limit=limit)
+
+    @application.post(
+        "/api/training-events/{event_id}/review",
+        response_model=TrainingEventRecord,
+    )
+    async def review_training_event(
+        event_id: str,
+        request: TrainingEventDecision,
+        store: Annotated[ConversationStore, Depends(get_store)],
+    ) -> dict[str, str | None]:
+        try:
+            event = store.review_training_event(event_id, request.decision)
+        except InvalidTrainingEventDecision as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+        if event is None:
+            raise HTTPException(status_code=404, detail="Evento de treino nao encontrado.")
+        return event
 
     return application
 

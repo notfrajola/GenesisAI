@@ -23,7 +23,7 @@
 - [x] Métricas de RAM e VRAM; utilização GPU depende de PyNVML.
 
 ## Fase 3: Aprendizado
-- [ ] Eventos com proveniência.
+- [x] Eventos com proveniência.
 - [x] Captura de correções explícitas (registradas para revisão; não treinam o modelo).
 - [ ] Replay buffer.
 - [ ] Treino incremental controlado.

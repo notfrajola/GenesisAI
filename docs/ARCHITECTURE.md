@@ -70,7 +70,7 @@ A resposta gerada pelo próprio modelo não deve ser automaticamente considerada
 
 ## 3. Persistência
 
-SQLite: conversas, mensagens, correções explícitas e metadados. Corrections are recorded as reviewable events and do not automatically train the model. The current conversation API schema is documented in [LOCAL_API.md](LOCAL_API.md).
+SQLite: conversas, mensagens, snapshots de prompt, correções explícitas e eventos de treino com IDs de origem, alvo, estado de revisão e timestamps. Aprovar um evento não inicia treino. O contrato atual da API está em [LOCAL_API.md](LOCAL_API.md).
 
 Arquivos locais: pesos, estados do otimizador, checkpoints, snapshots de arquitetura e buffers de replay.
 

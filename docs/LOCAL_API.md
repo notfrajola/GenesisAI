@@ -26,6 +26,8 @@ Base local: `http://127.0.0.1:8765`
 | `GET` | `/api/conversations/{id}` | Lê conversa, mensagens e correções registradas. |
 | `POST` | `/api/conversations/{id}/messages` | Registra mensagem do usuário. Corpo: `{"content":"..."}`. |
 | `POST` | `/api/messages/{id}/corrections` | Registra correção explícita de uma mensagem do Genesis. Corpo: `{"content":"..."}`. |
+| `GET` | `/api/training-events?status=pending_review` | Lista eventos de correção com proveniência, filtrados por estado. |
+| `POST` | `/api/training-events/{id}/review` | Aprova ou rejeita explicitamente um evento. Corpo: `{"decision":"approved"}` ou `{"decision":"rejected"}`. |
 | `GET` | `/` | Abre o dashboard visual local. |
 | `GET` | `/api/dashboard/summary` | Retorna métricas disponíveis e o estado dos componentes. |
 | `WS` | `/ws/dashboard` | Envia uma atualização do resumo a cada solicitação `refresh` do cliente. |
@@ -34,7 +36,9 @@ Sem checkpoint configurado, o envio retorna `generation.status = "disabled"` e p
 
 Essa geração é experimental: comprova apenas que um checkpoint pode completar bytes a partir do contexto. Não demonstra competência conversacional geral. A API informa essa limitação na resposta e não treina o modelo durante a inferência. O endpoint de status reflete se um checkpoint foi carregado; treinamento automático continua desabilitado.
 
-Uma correção somente pode apontar para uma mensagem com papel `assistant`. Cada correção é preservada como evento separado e tem status `recorded_not_trained`: registrar uma correção **não** altera os pesos nem inicia treinamento. Sem checkpoint, nenhuma mensagem do Genesis é criada automaticamente.
+Uma correção somente pode apontar para uma mensagem com papel `assistant`. Cada correção é preservada como evento separado e tem status `recorded_not_trained`: registrar uma correção **não** altera os pesos nem inicia treinamento. Para respostas geradas nesta versão, o evento guarda o snapshot exato do prompt, os IDs da mensagem do usuário e da resposta, o ID da correção, o alvo corrigido e a data de origem. O evento começa em `pending_review`.
+
+Eventos sem snapshot de contexto (por exemplo, respostas antigas anteriores a esta versão) são preservados como `ineligible`; eles não podem ser aprovados. Eventos elegíveis precisam ser aprovados ou rejeitados explicitamente em `/docs`. Aprovar um evento **ainda não treina** nem o adiciona a um replay buffer; isso somente autoriza seu uso em uma etapa de treino offline futura. `training_enabled` permanece `false`.
 
 Os históricos são isolados por conversa. A API não oferece exclusão de conversas nesta etapa. A interface e a API devem permanecer locais; inicie o servidor vinculado a `127.0.0.1`, nunca a `0.0.0.0`.
 
@@ -44,4 +48,4 @@ O dashboard mede RAM do sistema, VRAM CUDA quando disponível e o total real de 
 
 ## Contrato de mensagem
 
-O detalhe de uma conversa retorna mensagens com `id`, `conversation_id`, `role`, `content`, `created_at` e uma lista `corrections`. O envio retorna `assistant_message` quando a geração experimental está habilitada; caso contrário esse campo é nulo. Uma correção inclui `corrected_content`, data de criação e status. Consulte `/docs` no servidor para o esquema OpenAPI completo.
+O detalhe de uma conversa retorna mensagens com `id`, `conversation_id`, `role`, `content`, `created_at` e uma lista `corrections`. Uma correção inclui `corrected_content`, data de criação, estado de revisão e ID do evento de treino quando disponível. O envio retorna `assistant_message` quando a geração experimental está habilitada; caso contrário esse campo é nulo. Consulte `/docs` no servidor para o esquema OpenAPI completo.

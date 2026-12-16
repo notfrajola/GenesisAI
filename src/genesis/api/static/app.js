@@ -174,7 +174,13 @@ function renderChatMessage(slot, message) {
     const recorded = document.createElement("div");
     recorded.className = "correction-record";
     const label = document.createElement("strong");
-    label.textContent = "Correção explícita · não treinada";
+    if (correction.training_event_status === "pending_review") {
+      label.textContent = "Correção explícita · pendente de revisão";
+    } else if (correction.training_event_status === "ineligible") {
+      label.textContent = "Correção explícita · sem contexto de treino";
+    } else {
+      label.textContent = "Correção explícita · não treinada";
+    }
     const correctedContent = document.createElement("p");
     correctedContent.textContent = correction.corrected_content;
     recorded.append(label, correctedContent);
@@ -214,14 +220,19 @@ function renderChatMessage(slot, message) {
       event.preventDefault();
       submit.disabled = true;
       try {
-        await requestApi(`/api/messages/${encodeURIComponent(message.id)}/corrections`, {
+        const correction = await requestApi(`/api/messages/${encodeURIComponent(message.id)}/corrections`, {
           method: "POST",
           body: JSON.stringify({ content: correctionInput.value }),
         });
         correctionInput.value = "";
         correctionForm.hidden = true;
         await loadChat(slot);
-        setChatStatus(slot, "Correção registrada para revisão; ela não treinou o modelo.");
+        setChatStatus(
+          slot,
+          correction.training_event_status === "pending_review"
+            ? "Correção registrada com proveniência; pendente de aprovação explícita."
+            : "Correção salva, mas sem contexto suficiente para treinamento.",
+        );
       } catch (error) {
         setChatStatus(slot, error.message, true);
       } finally {
