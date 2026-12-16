@@ -19,7 +19,7 @@ Somente sinais com alvo identificável entram no treinamento supervisionado. Uma
 2. Separar observações, gerações e correções explícitas.
 3. Exigir revisão/aprovação explícita para tornar uma correção elegível.
 4. Validar formato, contexto e consistência da origem.
-5. Adicionar exemplos aprovados ao replay buffer.
+5. Adicionar exemplos aprovados ao replay buffer persistente e limitado.
 6. Treinar um candidato offline em pequenos lotes.
 7. Medir loss de treino e validação.
 8. Comparar regressões em exemplos anteriores.
@@ -34,6 +34,7 @@ Somente sinais com alvo identificável entram no treinamento supervisionado. Uma
 - Permitir rollback para checkpoint anterior.
 - Registrar a origem de cada alvo de treinamento.
 - Uma aprovação de evento autoriza somente a elegibilidade; não inicia treino.
+- Eventos evictados do buffer permanecem no registro de proveniência e não são apagados.
 
 ## Limite de expectativa
 

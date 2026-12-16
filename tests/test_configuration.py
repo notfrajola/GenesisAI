@@ -1,6 +1,10 @@
 import pytest
 
-from genesis.core.configuration import GenesisConfig, load_model_config
+from genesis.core.configuration import (
+    GenesisConfig,
+    load_model_config,
+    load_replay_buffer_size,
+)
 from genesis.core.neural_network import GenesisNetwork
 
 
@@ -27,3 +31,7 @@ def test_model_configuration_rejects_invalid_dimensions(tmp_path) -> None:
 
     with pytest.raises(ValueError, match="divisible by heads"):
         load_model_config(config_path)
+
+
+def test_replay_buffer_size_comes_from_project_configuration() -> None:
+    assert load_replay_buffer_size() == 10_000

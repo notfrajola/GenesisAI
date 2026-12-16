@@ -119,6 +119,11 @@ def build_dashboard_snapshot(
         if conversation_store is not None
         else None
     )
+    replay_buffer = (
+        conversation_store.replay_buffer_stats()
+        if conversation_store is not None
+        else {"items": None, "capacity": None}
+    )
     timeline = []
     if conversations:
         timeline = [
@@ -162,6 +167,7 @@ def build_dashboard_snapshot(
             "optimization_steps": None,
             "training_loss": None,
             "validation_loss": None,
+            "replay_buffer": replay_buffer,
         },
         "resources": {"ram": _system_memory(), "gpu": _gpu_memory()},
         "storage": {

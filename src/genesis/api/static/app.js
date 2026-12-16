@@ -117,6 +117,13 @@ function render(snapshot) {
   setText("learning-steps", formatNumber(learning.optimization_steps));
   setText("learning-train-loss", learning.training_loss === null ? unavailable : learning.training_loss.toFixed(4));
   setText("learning-validation-loss", learning.validation_loss === null ? unavailable : learning.validation_loss.toFixed(4));
+  const replay = learning.replay_buffer;
+  setText(
+    "replay-buffer-summary",
+    replay.items === null
+      ? "Replay buffer indisponível"
+      : `Replay buffer: ${formatNumber(replay.items)} / ${formatNumber(replay.capacity)} exemplos aprovados · treino não iniciado`,
+  );
 
   setText("working-items", memoryValue(memory.working, "items", formatNumber));
   setText("working-bytes", memoryValue(memory.working, "bytes", formatBytes));
@@ -178,6 +185,12 @@ function renderChatMessage(slot, message) {
       label.textContent = "Correção explícita · pendente de revisão";
     } else if (correction.training_event_status === "ineligible") {
       label.textContent = "Correção explícita · sem contexto de treino";
+    } else if (correction.training_event_status === "approved") {
+      label.textContent = correction.replay_buffered
+        ? "Correção aprovada · no replay, ainda não treinada"
+        : "Correção aprovada · fora do replay por limite";
+    } else if (correction.training_event_status === "rejected") {
+      label.textContent = "Correção rejeitada · não treinada";
     } else {
       label.textContent = "Correção explícita · não treinada";
     }

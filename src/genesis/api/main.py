@@ -24,7 +24,11 @@ from genesis.api.conversation_store import (
     InvalidTrainingEventDecision,
 )
 from genesis.api.dashboard import build_dashboard_snapshot
-from genesis.core.configuration import GenesisConfig, load_model_config
+from genesis.core.configuration import (
+    GenesisConfig,
+    load_model_config,
+    load_replay_buffer_size,
+)
 
 STATIC_DIR = Path(__file__).with_name("static")
 MAX_CHAT_GENERATION_BYTES = 32
@@ -70,6 +74,7 @@ class CorrectionRecord(BaseModel):
     training_event_status: Literal[
         "pending_review", "approved", "rejected", "ineligible"
     ] | None = None
+    replay_buffered: bool = False
 
 
 class TrainingEventRecord(BaseModel):
@@ -84,6 +89,17 @@ class TrainingEventRecord(BaseModel):
     status: Literal["pending_review", "approved", "rejected", "ineligible"]
     created_at: str
     reviewed_at: str | None
+    replay_buffered: bool
+
+
+class ReplayExampleRecord(BaseModel):
+    training_event_id: str
+    correction_id: str
+    source_user_message_id: str
+    source_assistant_message_id: str
+    prompt_snapshot: str
+    target_text: str
+    enqueued_at: str
 
 
 class TrainingEventDecision(BaseModel):
@@ -159,7 +175,8 @@ def create_app(
     @asynccontextmanager
     async def lifespan(application: FastAPI):
         application.state.conversation_store = ConversationStore(
-            database_path or _database_path()
+            database_path or _database_path(),
+            replay_buffer_capacity=load_replay_buffer_size(),
         )
         application.state.generation_model = None
         application.state.generation_device = None
@@ -360,7 +377,7 @@ def create_app(
         message_id: str,
         request: TextSubmission,
         store: Annotated[ConversationStore, Depends(get_store)],
-    ) -> dict[str, str | None]:
+    ) -> dict[str, object]:
         try:
             correction = store.add_correction(message_id, request.content)
         except InvalidCorrectionTarget as error:
@@ -380,7 +397,7 @@ def create_app(
             Query(alias="status"),
         ] = None,
         limit: Annotated[int, Query(ge=1, le=500)] = 100,
-    ) -> list[dict[str, str | None]]:
+    ) -> list[dict[str, object]]:
         return store.list_training_events(status=status_filter, limit=limit)
 
     @application.post(
@@ -391,7 +408,7 @@ def create_app(
         event_id: str,
         request: TrainingEventDecision,
         store: Annotated[ConversationStore, Depends(get_store)],
-    ) -> dict[str, str | None]:
+    ) -> dict[str, object]:
         try:
             event = store.review_training_event(event_id, request.decision)
         except InvalidTrainingEventDecision as error:
@@ -399,6 +416,16 @@ def create_app(
         if event is None:
             raise HTTPException(status_code=404, detail="Evento de treino nao encontrado.")
         return event
+
+    @application.get(
+        "/api/replay-buffer",
+        response_model=list[ReplayExampleRecord],
+    )
+    async def list_replay_buffer(
+        store: Annotated[ConversationStore, Depends(get_store)],
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    ) -> list[dict[str, object]]:
+        return store.list_replay_examples(limit=limit)
 
     return application
 

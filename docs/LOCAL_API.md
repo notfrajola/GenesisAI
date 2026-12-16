@@ -28,6 +28,7 @@ Base local: `http://127.0.0.1:8765`
 | `POST` | `/api/messages/{id}/corrections` | Registra correção explícita de uma mensagem do Genesis. Corpo: `{"content":"..."}`. |
 | `GET` | `/api/training-events?status=pending_review` | Lista eventos de correção com proveniência, filtrados por estado. |
 | `POST` | `/api/training-events/{id}/review` | Aprova ou rejeita explicitamente um evento. Corpo: `{"decision":"approved"}` ou `{"decision":"rejected"}`. |
+| `GET` | `/api/replay-buffer?limit=100` | Inspeciona exemplos aprovados atualmente mantidos no replay buffer. |
 | `GET` | `/` | Abre o dashboard visual local. |
 | `GET` | `/api/dashboard/summary` | Retorna métricas disponíveis e o estado dos componentes. |
 | `WS` | `/ws/dashboard` | Envia uma atualização do resumo a cada solicitação `refresh` do cliente. |
@@ -38,7 +39,7 @@ Essa geração é experimental: comprova apenas que um checkpoint pode completar
 
 Uma correção somente pode apontar para uma mensagem com papel `assistant`. Cada correção é preservada como evento separado e tem status `recorded_not_trained`: registrar uma correção **não** altera os pesos nem inicia treinamento. Para respostas geradas nesta versão, o evento guarda o snapshot exato do prompt, os IDs da mensagem do usuário e da resposta, o ID da correção, o alvo corrigido e a data de origem. O evento começa em `pending_review`.
 
-Eventos sem snapshot de contexto (por exemplo, respostas antigas anteriores a esta versão) são preservados como `ineligible`; eles não podem ser aprovados. Eventos elegíveis precisam ser aprovados ou rejeitados explicitamente em `/docs`. Aprovar um evento **ainda não treina** nem o adiciona a um replay buffer; isso somente autoriza seu uso em uma etapa de treino offline futura. `training_enabled` permanece `false`.
+Eventos sem snapshot de contexto (por exemplo, respostas antigas anteriores a esta versão) são preservados como `ineligible`; eles não podem ser aprovados. Eventos elegíveis precisam ser aprovados ou rejeitados explicitamente em `/docs`. A aprovação insere o exemplo no replay buffer persistente, limitado por `training.replay_buffer_size` em `config/genesis.yaml`; ao atingir o limite, o exemplo mais antigo sai do buffer, mas seu evento de origem continua preservado. Aprovar **não treina** o modelo. `training_enabled` permanece `false`.
 
 Os históricos são isolados por conversa. A API não oferece exclusão de conversas nesta etapa. A interface e a API devem permanecer locais; inicie o servidor vinculado a `127.0.0.1`, nunca a `0.0.0.0`.
 

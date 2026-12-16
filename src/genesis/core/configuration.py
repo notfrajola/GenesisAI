@@ -27,9 +27,7 @@ class GenesisConfig:
 
 def load_model_config(path: Path | None = None) -> GenesisConfig:
     config_path = path or DEFAULT_CONFIG_PATH
-    document = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-    if not isinstance(document, dict):
-        raise TypeError(f"Expected a YAML mapping in {config_path}.")
+    document = _read_configuration(config_path)
     model = document.get("model")
     if not isinstance(model, dict):
         raise TypeError(f"Expected a model mapping in {config_path}.")
@@ -50,3 +48,22 @@ def load_model_config(path: Path | None = None) -> GenesisConfig:
         layers=model["layers"],
         ff_multiplier=model["ff_multiplier"],
     )
+
+
+def load_replay_buffer_size(path: Path | None = None) -> int:
+    config_path = path or DEFAULT_CONFIG_PATH
+    document = _read_configuration(config_path)
+    training = document.get("training")
+    if not isinstance(training, dict):
+        raise TypeError(f"Expected a training mapping in {config_path}.")
+    capacity = training.get("replay_buffer_size")
+    if type(capacity) is not int or capacity < 1:
+        raise ValueError("training.replay_buffer_size must be a positive integer.")
+    return capacity
+
+
+def _read_configuration(path: Path) -> dict[str, object]:
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(document, dict):
+        raise TypeError(f"Expected a YAML mapping in {path}.")
+    return document

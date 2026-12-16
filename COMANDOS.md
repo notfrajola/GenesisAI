@@ -61,6 +61,8 @@ $env:GENESIS_CHECKPOINT_PATH = (Resolve-Path .\.venv\genesisai-chat-probe\checkp
 
 A API compartilha os mesmos pesos entre os chats, mantém seus históricos separados e limita cada resposta a 32 bytes. Não ocorre treinamento durante o chat. Sem `GENESIS_CHECKPOINT_PATH`, a geração permanece desabilitada. Para voltar ao modo sem geração, remova a variável com `Remove-Item Env:GENESIS_CHECKPOINT_PATH` antes de iniciar o servidor.
 
+Correções com contexto aparecem como pendentes de revisão. Em `http://127.0.0.1:8765/docs`, liste `GET /api/training-events?status=pending_review` e aprove ou rejeite cada uma por `POST /api/training-events/{id}/review`. Somente aprovação as inclui no buffer limitado, inspecionável por `GET /api/replay-buffer`; nenhuma dessas ações inicia treinamento.
+
 ## Rodar testes e experimento
 
 ```powershell

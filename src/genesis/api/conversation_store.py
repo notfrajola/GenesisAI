@@ -16,8 +16,13 @@ class InvalidTrainingEventDecision(ValueError):
 
 
 class ConversationStore:
-    def __init__(self, database_path: Path) -> None:
+    def __init__(
+        self, database_path: Path, replay_buffer_capacity: int = 10_000
+    ) -> None:
+        if type(replay_buffer_capacity) is not int or replay_buffer_capacity < 1:
+            raise ValueError("replay_buffer_capacity must be a positive integer.")
         self.database_path = database_path
+        self.replay_buffer_capacity = replay_buffer_capacity
         self.database_path.parent.mkdir(parents=True, exist_ok=True)
         self.initialize()
 
@@ -103,9 +108,18 @@ class ConversationStore:
                 );
                 CREATE INDEX IF NOT EXISTS training_events_status_created
                     ON training_events(status, created_at, id);
+                CREATE TABLE IF NOT EXISTS replay_buffer (
+                    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                    training_event_id TEXT NOT NULL UNIQUE
+                        REFERENCES training_events(id),
+                    enqueued_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS replay_buffer_order
+                    ON replay_buffer(enqueued_at, sequence);
                 """
             )
             self._backfill_training_events(connection)
+            self._backfill_replay_buffer(connection)
 
     @staticmethod
     def _backfill_training_events(connection: sqlite3.Connection) -> None:
@@ -137,6 +151,38 @@ class ConversationStore:
                     row["corrected_content"],
                     row["created_at"],
                 ),
+            )
+
+    def _backfill_replay_buffer(self, connection: sqlite3.Connection) -> None:
+        connection.execute(
+            """
+            INSERT OR IGNORE INTO replay_buffer (training_event_id, enqueued_at)
+            SELECT id, COALESCE(reviewed_at, created_at)
+            FROM training_events
+            WHERE status = 'approved'
+              AND prompt_snapshot IS NOT NULL
+              AND source_user_message_id IS NOT NULL
+            ORDER BY COALESCE(reviewed_at, created_at), id
+            """
+        )
+        self._prune_replay_buffer(connection)
+
+    def _prune_replay_buffer(self, connection: sqlite3.Connection) -> None:
+        count = connection.execute(
+            "SELECT COUNT(*) AS count FROM replay_buffer"
+        ).fetchone()["count"]
+        overflow = count - self.replay_buffer_capacity
+        if overflow > 0:
+            oldest = connection.execute(
+                """
+                SELECT sequence FROM replay_buffer
+                ORDER BY enqueued_at, sequence LIMIT ?
+                """,
+                (overflow,),
+            ).fetchall()
+            connection.executemany(
+                "DELETE FROM replay_buffer WHERE sequence = ?",
+                [(row["sequence"],) for row in oldest],
             )
 
     @staticmethod
@@ -200,7 +246,11 @@ class ConversationStore:
                 SELECT corrections.id, corrections.message_id,
                        corrections.corrected_content, corrections.created_at,
                        training_events.id AS training_event_id,
-                       training_events.status AS training_event_status
+                       training_events.status AS training_event_status,
+                       EXISTS(
+                           SELECT 1 FROM replay_buffer
+                           WHERE replay_buffer.training_event_id = training_events.id
+                       ) AS replay_buffered
                 FROM corrections
                 JOIN messages ON messages.id = corrections.message_id
                 LEFT JOIN training_events
@@ -222,6 +272,7 @@ class ConversationStore:
                     "status": "recorded_not_trained",
                     "training_event_id": correction["training_event_id"],
                     "training_event_status": correction["training_event_status"],
+                    "replay_buffered": bool(correction["replay_buffered"]),
                 }
             )
         return {
@@ -328,7 +379,7 @@ class ConversationStore:
 
     def add_correction(
         self, message_id: str, corrected_content: str
-    ) -> dict[str, str] | None:
+    ) -> dict[str, object] | None:
         correction_id = str(uuid4())
         now = self._now()
         with self._connection() as connection:
@@ -388,11 +439,12 @@ class ConversationStore:
             "status": "recorded_not_trained",
             "training_event_id": event_id,
             "training_event_status": "pending_review" if eligible else "ineligible",
+            "replay_buffered": False,
         }
 
     def list_training_events(
         self, *, status: str | None = None, limit: int = 100
-    ) -> list[dict[str, str | None]]:
+    ) -> list[dict[str, object]]:
         if type(limit) is not int or not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500.")
         if status is not None and status not in {
@@ -405,7 +457,11 @@ class ConversationStore:
         query = """
             SELECT id, correction_id, conversation_id, source_user_message_id,
                    source_assistant_message_id, source_kind, prompt_snapshot,
-                   target_text, status, created_at, reviewed_at
+                   target_text, status, created_at, reviewed_at,
+                   EXISTS(
+                       SELECT 1 FROM replay_buffer
+                       WHERE replay_buffer.training_event_id = training_events.id
+                   ) AS replay_buffered
             FROM training_events
         """
         parameters: tuple[str | int, ...] = ()
@@ -416,16 +472,23 @@ class ConversationStore:
         parameters += (limit,)
         with self._connection() as connection:
             rows = connection.execute(query, parameters).fetchall()
-        return [dict(row) for row in rows]
+        return [
+            {**dict(row), "replay_buffered": bool(row["replay_buffered"])}
+            for row in rows
+        ]
 
     def review_training_event(
         self, event_id: str, decision: str
-    ) -> dict[str, str | None] | None:
+    ) -> dict[str, object] | None:
         if decision not in {"approved", "rejected"}:
             raise ValueError("decision must be approved or rejected.")
         with self._connection() as connection:
             event = connection.execute(
-                "SELECT status FROM training_events WHERE id = ?", (event_id,)
+                """
+                SELECT status, prompt_snapshot, source_user_message_id
+                FROM training_events WHERE id = ?
+                """,
+                (event_id,),
             ).fetchone()
             if event is None:
                 return None
@@ -433,6 +496,22 @@ class ConversationStore:
                 raise InvalidTrainingEventDecision(
                     "Only eligible events pending review can be approved or rejected."
                 )
+            if decision == "approved":
+                if (
+                    event["prompt_snapshot"] is None
+                    or event["source_user_message_id"] is None
+                ):
+                    raise InvalidTrainingEventDecision(
+                        "Events without complete provenance cannot be approved."
+                    )
+                connection.execute(
+                    """
+                    INSERT INTO replay_buffer (training_event_id, enqueued_at)
+                    VALUES (?, ?)
+                    """,
+                    (event_id, self._now()),
+                )
+                self._prune_replay_buffer(connection)
             connection.execute(
                 """
                 UPDATE training_events SET status = ?, reviewed_at = ?
@@ -444,9 +523,48 @@ class ConversationStore:
                 """
                 SELECT id, correction_id, conversation_id, source_user_message_id,
                        source_assistant_message_id, source_kind, prompt_snapshot,
-                       target_text, status, created_at, reviewed_at
+                       target_text, status, created_at, reviewed_at,
+                       EXISTS(
+                           SELECT 1 FROM replay_buffer
+                           WHERE replay_buffer.training_event_id = training_events.id
+                       ) AS replay_buffered
                 FROM training_events WHERE id = ?
                 """,
                 (event_id,),
             ).fetchone()
-        return dict(reviewed)
+        return {
+            **dict(reviewed),
+            "replay_buffered": bool(reviewed["replay_buffered"]),
+        }
+
+    def list_replay_examples(self, *, limit: int | None = None) -> list[dict[str, object]]:
+        requested_limit = self.replay_buffer_capacity if limit is None else limit
+        if (
+            type(requested_limit) is not int
+            or not 1 <= requested_limit <= self.replay_buffer_capacity
+        ):
+            raise ValueError(
+                f"limit must be between 1 and {self.replay_buffer_capacity}."
+            )
+        with self._connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT e.id AS training_event_id, e.correction_id,
+                       e.source_user_message_id, e.source_assistant_message_id,
+                       e.prompt_snapshot, e.target_text, b.enqueued_at
+                FROM replay_buffer AS b
+                JOIN training_events AS e ON e.id = b.training_event_id
+                WHERE e.status = 'approved'
+                ORDER BY b.enqueued_at, b.sequence
+                LIMIT ?
+                """,
+                (requested_limit,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def replay_buffer_stats(self) -> dict[str, int]:
+        with self._connection() as connection:
+            count = connection.execute(
+                "SELECT COUNT(*) AS count FROM replay_buffer"
+            ).fetchone()["count"]
+        return {"items": count, "capacity": self.replay_buffer_capacity}

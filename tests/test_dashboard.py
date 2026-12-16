@@ -47,6 +47,8 @@ def test_dashboard_serves_assets_and_real_local_activity(tmp_path, monkeypatch) 
         assert summary["activity"]["timeline"][0]["title"] == "Conversa: Teste local"
         assert summary["resources"]["ram"]["used_percent"] == 60.0
         assert summary["core"]["parameter_count"] is None
+        assert summary["learning"]["replay_buffer"]["items"] == 0
+        assert summary["learning"]["replay_buffer"]["capacity"] == 10_000
 
         with client.websocket_connect("/ws/dashboard") as websocket:
             websocket.send_text("refresh")

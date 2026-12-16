@@ -25,7 +25,7 @@
 ## Fase 3: Aprendizado
 - [x] Eventos com proveniência.
 - [x] Captura de correções explícitas (registradas para revisão; não treinam o modelo).
-- [ ] Replay buffer.
+- [x] Replay buffer.
 - [ ] Treino incremental controlado.
 - [ ] Avaliação de regressão e rollback.
 
