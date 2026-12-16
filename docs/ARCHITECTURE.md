@@ -5,6 +5,8 @@
 ### Genesis Core
 Modelo neural causal inicializado aleatoriamente. A proposta inicial é um Transformer decoder pequeno, em nível de byte, com aproximadamente 5 milhões de parâmetros. Essa configuração é um ponto de partida experimental, não uma arquitetura comprovadamente ótima.
 
+`config/genesis.yaml` é a fonte de configuração do modelo. O núcleo valida os campos de arquitetura ao carregar o arquivo e rejeita combinações incompatíveis em vez de recorrer silenciosamente a valores padrão.
+
 A representação de bytes (0 a 255) é uma codificação técnica fixa, não um vocabulário semântico pré-aprendido. O modelo não recebe embeddings ou pesos linguísticos pré-treinados.
 
 ### Conversation Manager

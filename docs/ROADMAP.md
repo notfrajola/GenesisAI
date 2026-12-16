@@ -8,7 +8,7 @@
 - [ ] Criar repositório privado e branch inicial.
 
 ## Fase 1: Núcleo mínimo
-- [ ] Implementar configuração validada.
+- [x] Implementar configuração validada.
 - [ ] Implementar modelo byte-level inicializado aleatoriamente.
 - [ ] Testar contagem real de parâmetros.
 - [ ] Criar checkpoint e restauração.

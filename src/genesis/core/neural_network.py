@@ -1,28 +1,13 @@
 """Randomly initialized, decoder-only Transformer over raw UTF-8 bytes."""
-from dataclasses import dataclass
-
 import torch
 from torch import nn
 from torch.nn import functional as F
 
-BYTE_VOCAB_SIZE = 256
-
-
-@dataclass(frozen=True, slots=True)
-class GenesisConfig:
-    context_bytes: int = 256
-    width: int = 320
-    heads: int = 5
-    layers: int = 4
-    ff_multiplier: int = 4
-
-    def __post_init__(self) -> None:
-        for key in ('context_bytes', 'width', 'heads', 'layers', 'ff_multiplier'):
-            value = getattr(self, key)
-            if type(value) is not int or value < 1:
-                raise ValueError(f'{key} must be a positive integer')
-        if self.width % self.heads:
-            raise ValueError('width must be divisible by heads')
+from genesis.core.configuration import (
+    BYTE_VOCAB_SIZE,
+    GenesisConfig,
+    load_model_config,
+)
 
 
 def encode_text(text: str) -> list[int]:
@@ -65,7 +50,7 @@ class DecoderBlock(nn.Module):
 class GenesisNetwork(nn.Module):
     def __init__(self, config: GenesisConfig | None = None) -> None:
         super().__init__()
-        self.config = config or GenesisConfig()
+        self.config = config if config is not None else load_model_config()
         c = self.config
         self.byte_embedding = nn.Embedding(BYTE_VOCAB_SIZE, c.width)
         self.position_embedding = nn.Embedding(c.context_bytes, c.width)

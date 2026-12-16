@@ -37,6 +37,8 @@ Os resultados científicos devem ser obtidos na máquina com RTX 4080. A máquin
 - Frontend: aplicação web local
 - Persistência: SQLite para metadados e eventos; arquivos locais para checkpoints e dados maiores
 
+A configuração canônica do modelo está em `config/genesis.yaml`. O núcleo a valida ao inicializar; dimensões e contagem de parâmetros devem ser atualizadas em conjunto quando a arquitetura mudar.
+
 O navegador é somente a interface. O backend Python executa o modelo e acessa a GPU.
 
 ## Preparação do ambiente
