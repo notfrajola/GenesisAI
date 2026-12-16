@@ -57,21 +57,22 @@ Pontuação = log-probabilidade média por byte do código candidato dado o pref
 
 **Conclusão:** o treino alterou as previsões, e a recarga preservou a mudança. `ZETA-17` também foi o candidato mais favorecido com a grafia corrigida, a pergunta reformulada e a caixa verde. O controle verde impede concluir que o modelo aprendeu especificamente **azul → ZETA-17**. O teste compara candidatos fornecidos; não mede geração livre, compreensão, capacidade de dizer “não sei” ou aprendizado contínuo.
 
-## Experimento exploratório: associação condicionada à cor
+## Marco validado: associação condicionada à cor
 
-Em 16 de dezembro de 2026, um ensaio exploratório passou com 12 exemplos vistos — seis por cor — e 80 atualizações no mesmo modelo. A execução ocorreu na máquina de desenvolvimento, que reportou uma RTX A2000 Laptop, não na RTX 4080 de referência. Portanto, o resultado abaixo ainda precisa ser reproduzido na máquina dedicada antes de ser considerado validado no hardware-alvo.
+Em 16 de dezembro de 2026, João executou o experimento na máquina dedicada com RTX 4080. O checkpoint foi treinado com 12 exemplos balanceados — seis por cor — e 80 atualizações no mesmo modelo; a verificação recarregou os pesos em outro processo, sem novo treino.
 
-Os resultados no checkpoint diversificado foram:
+| Caso | Vencedor inicial | Vencedor após treino | Margem do alvo após treino |
+|---|---|---|---:|
+| Visto, azul | `ZETA-71` | `ZETA-17` | +1,1418 |
+| Visto, verde | `ZETA-17` | `ZETA-18` | +1,1521 |
+| Inédito 1, azul | `ZETA-71` | `ZETA-17` | +0,7250 |
+| Inédito 1, verde | `ZETA-17` | `ZETA-18` | +0,0819 |
+| Inédito 2, azul | `ZETA-17` | `ZETA-17` | +0,7007 |
+| Inédito 2, verde | `ZETA-17` | `ZETA-18` | +0,4740 |
 
-| Tipo | Azul | Verde |
-|---|---|---|
-| Perguntas vistas | `ZETA-17` vence | `ZETA-18` vence |
-| Pergunta inédita reformulada 1 | `ZETA-17` vence | `ZETA-18` vence |
-| Pergunta inédita reformulada 2 | `ZETA-17` vence | `ZETA-18` vence |
+Taxa de acerto reportada: 100% nos exemplos vistos e 100% nos pares inéditos reservados. O resultado demonstra condicionamento contextual restrito a este experimento; não demonstra compreensão geral, geração livre ou aprendizado contínuo. Os comandos de reprodução estão em [COMANDOS.md](COMANDOS.md).
 
-Taxa de acerto exploratória: 100% nos exemplos vistos e 100% nos exemplos inéditos reservados. Isso demonstra condicionamento contextual restrito ao ensaio, não compreensão geral, geração livre ou aprendizado contínuo. Os comandos para repetir o teste na RTX 4080 estão em [COMANDOS.md](COMANDOS.md).
-
-**Próximo passo:** repetir treino e verificação na RTX 4080 e registrar a saída completa. Só depois dessa confirmação avançar para uma interface local com dois chats e correções explícitas. Crescimento autônomo, poda e Moral devem ser introduzidos separadamente para distinguir o efeito de cada mecanismo.
+**Próximo passo:** iniciar uma interface local com dois chats e correções explícitas, mantendo o núcleo compartilhado como objetivo. Crescimento autônomo, poda e Moral continuam separados para medir o efeito de cada mecanismo.
 
 ## Ambiente e diagnóstico rápido
 
