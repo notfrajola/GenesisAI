@@ -1,9 +1,11 @@
 """CPU unit tests: python -m unittest discover -s tests -v."""
+import math
 import unittest
 
 import torch
 
 from genesis.core.neural_network import GenesisConfig, GenesisNetwork, encode_text
+
 EXPECTED_PARAMETERS = 5_178_240
 
 
@@ -43,6 +45,25 @@ class NeuralNetworkTests(unittest.TestCase):
             with self.subTest(shape=tensor.shape, dtype=tensor.dtype):
                 with self.assertRaises(ValueError):
                     self.model(tensor)
+
+
+class LearningBatchTests(unittest.TestCase):
+    def test_training_multiple_examples_uses_a_valid_batch_loss(self):
+        from genesis.learning.learning_engine import train_examples
+
+        torch.manual_seed(1234)
+        torch.set_num_threads(1)
+        model = GenesisNetwork(
+            GenesisConfig(context_bytes=8, width=16, heads=2, layers=1)
+        ).train()
+        metrics = train_examples(
+            model,
+            ["aZ17", "vZ18-long"],
+            steps=3,
+        )
+        self.assertTrue(math.isfinite(metrics.loss_before))
+        self.assertTrue(math.isfinite(metrics.loss_after))
+        self.assertGreaterEqual(metrics.steps, 3)
 
 
 if __name__ == '__main__':

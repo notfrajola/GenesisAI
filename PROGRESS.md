@@ -57,14 +57,21 @@ Pontuação = log-probabilidade média por byte do código candidato dado o pref
 
 **Conclusão:** o treino alterou as previsões, e a recarga preservou a mudança. `ZETA-17` também foi o candidato mais favorecido com a grafia corrigida, a pergunta reformulada e a caixa verde. O controle verde impede concluir que o modelo aprendeu especificamente **azul → ZETA-17**. O teste compara candidatos fornecidos; não mede geração livre, compreensão, capacidade de dizer “não sei” ou aprendizado contínuo.
 
-## Próximo patch: associação condicionada à cor
+## Experimento exploratório: associação condicionada à cor
 
-1. Partir de pesos aleatórios em um novo experimento, preservando o checkpoint anterior como referência. Treinar **as duas associações no mesmo modelo**: `azul → ZETA-17` e `verde → ZETA-18`. Usar exemplos balanceados, com o mesmo molde para as duas cores e sem reaproveitar as perguntas de avaliação no treino.
-2. Separar antes do treino perguntas inéditas aos pares, diferindo **só na cor**. Exemplo: `Qual o codigo da caixa azul? ` e `Qual o codigo da caixa verde? `. Reservar mais de um molde de pergunta e usar os mesmos candidatos nas duas cores.
-3. Medir antes do treino e após recarregar em outro processo, sem histórico, recuperação de memória ou novo treino. Reportar o vencedor, a margem e a taxa de acerto por cor, separando exemplos vistos e inéditos.
-4. **Critério de sucesso:** em cada par de perguntas inéditas reservado para aceitação, `ZETA-17` vence para azul e `ZETA-18` vence para verde. Se o mesmo código vencer para as duas, não tratar o resultado como associação contextual. Um sucesso nesse teste ainda é evidência restrita ao experimento, não prova de compreensão geral.
+Em 16 de dezembro de 2026, um ensaio exploratório passou com 12 exemplos vistos — seis por cor — e 80 atualizações no mesmo modelo. A execução ocorreu na máquina de desenvolvimento, que reportou uma RTX A2000 Laptop, não na RTX 4080 de referência. Portanto, o resultado abaixo ainda precisa ser reproduzido na máquina dedicada antes de ser considerado validado no hardware-alvo.
 
-Só depois desse marco, avançar para uma interface local com dois chats e correções explícitas. Crescimento autônomo, poda e Moral devem ser introduzidos separadamente para distinguir o efeito de cada mecanismo.
+Os resultados no checkpoint diversificado foram:
+
+| Tipo | Azul | Verde |
+|---|---|---|
+| Perguntas vistas | `ZETA-17` vence | `ZETA-18` vence |
+| Pergunta inédita reformulada 1 | `ZETA-17` vence | `ZETA-18` vence |
+| Pergunta inédita reformulada 2 | `ZETA-17` vence | `ZETA-18` vence |
+
+Taxa de acerto exploratória: 100% nos exemplos vistos e 100% nos exemplos inéditos reservados. Isso demonstra condicionamento contextual restrito ao ensaio, não compreensão geral, geração livre ou aprendizado contínuo. Os comandos para repetir o teste na RTX 4080 estão em [COMANDOS.md](COMANDOS.md).
+
+**Próximo passo:** repetir treino e verificação na RTX 4080 e registrar a saída completa. Só depois dessa confirmação avançar para uma interface local com dois chats e correções explícitas. Crescimento autônomo, poda e Moral devem ser introduzidos separadamente para distinguir o efeito de cada mecanismo.
 
 ## Ambiente e diagnóstico rápido
 

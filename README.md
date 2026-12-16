@@ -20,6 +20,15 @@ GenesisAI é um experimento local de aprendizado neural contínuo, iniciado com 
 - 32 GB RAM DDR4
 - Windows
 
+## Separação dos ambientes
+
+Este projeto usa duas máquinas com funções distintas:
+
+- **Máquina de desenvolvimento:** usada pelo agente de programação para editar o código, executar testes locais e validar patches.
+- **Máquina com RTX 4080:** mantida vinculada ao GitHub e reservada exclusivamente para executar o GenesisAI, realizar treinamentos e gerar checkpoints.
+
+Os resultados científicos devem ser obtidos na máquina com RTX 4080. A máquina de desenvolvimento não deve ser tratada como reprodução do hardware principal.
+
 ## Arquitetura inicial
 
 - Backend: Python + PyTorch
