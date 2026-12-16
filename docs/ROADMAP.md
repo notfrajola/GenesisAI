@@ -26,8 +26,8 @@
 - [x] Eventos com proveniência.
 - [x] Captura de correções explícitas (registradas para revisão; não treinam o modelo).
 - [x] Replay buffer.
-- [ ] Treino incremental controlado.
-- [ ] Avaliação de regressão e rollback.
+- [x] Treino incremental offline a partir apenas de exemplos aprovados.
+- [x] Avaliação held-out com rejeição de regressão e baseline preservado.
 
 ## Fase 4: Memória e Moral
 - [ ] Memória episódica.

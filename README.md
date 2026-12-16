@@ -2,7 +2,7 @@
 
 GenesisAI é um experimento local de aprendizado neural contínuo, iniciado com pesos aleatórios e sem corpus linguístico, modelo pré-treinado ou acesso a serviços externos.
 
-> Estado atual: o núcleo byte-level, o treino experimental e a associação azul/verde passaram por testes controlados. A API persiste conversas, snapshots de prompt e correções com revisão explícita; somente eventos aprovados entram no replay buffer. Geração experimental exige checkpoint local avaliado. O treino continua somente offline e não é iniciado por correções ou chats. Moral, memória consolidada e evolução estrutural ainda não foram implementados.
+> Estado atual: o núcleo byte-level, o treino experimental e a associação azul/verde passaram por testes controlados. A API persiste conversas, snapshots de prompt e correções com revisão explícita; somente eventos aprovados entram no replay buffer. O treinamento de candidatos é um comando offline separado, exige validação independente e nunca sobrescreve nem promove o baseline. Geração experimental exige checkpoint local avaliado. Moral, memória consolidada e evolução estrutural ainda não foram implementados.
 
 ## Princípios do projeto
 
@@ -68,6 +68,12 @@ python -c "import torch; print('torch:', torch.__version__); print('cuda:', torc
 ```
 
 Abra `http://127.0.0.1:8765/` para acessar o dashboard, `/health` para verificar o serviço ou `/docs` para consultar o contrato OpenAPI. A API salva os históricos em `data/genesis.sqlite3`, não gera respostas automaticamente e registra correções sem treinar os pesos. O painel atualiza telemetria disponível via WebSocket; campos de componentes ainda não conectados permanecem indisponíveis em vez de mostrar valores simulados. Consulte [docs/LOCAL_API.md](docs/LOCAL_API.md).
+
+O treino de candidato não é executado pela API nem durante o chat. O CLI
+`scripts/train_offline_candidate.py` usa somente o replay aprovado, exige um
+JSONL separado de validação e salva um checkpoint novo apenas se a loss média
+held-out não regredir. O baseline nunca é alterado; consulte [COMANDOS.md](COMANDOS.md)
+para preparar a validação e executar o processo na RTX 4080.
 
 ## Estrutura
 

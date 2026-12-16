@@ -20,10 +20,14 @@ Somente sinais com alvo identificável entram no treinamento supervisionado. Uma
 3. Exigir revisão/aprovação explícita para tornar uma correção elegível.
 4. Validar formato, contexto e consistência da origem.
 5. Adicionar exemplos aprovados ao replay buffer persistente e limitado.
-6. Treinar um candidato offline em pequenos lotes.
-7. Medir loss de treino e validação.
-8. Comparar regressões em exemplos anteriores.
-9. Salvar checkpoint candidato somente se a política de aceitação for satisfeita.
+6. Treinar um candidato offline em pequenos lotes, usando apenas os pares
+   prompt/alvo aprovados no replay buffer.
+7. Medir a loss do alvo condicionado ao prompt, tanto no treino quanto em um
+   arquivo JSONL de validação independente.
+8. Rejeitar o candidato se a loss de qualquer exemplo de validação subir mais
+   de `1e-6`. Nenhum prompt de validação pode aparecer no replay usado pelo ciclo.
+9. Salvar o candidato em um caminho novo somente se a política de aceitação for
+   satisfeita. O checkpoint baseline nunca é sobrescrito nem promovido sozinho.
 
 ## Proteções contra esquecimento e auto-reforço
 
@@ -35,6 +39,10 @@ Somente sinais com alvo identificável entram no treinamento supervisionado. Uma
 - Registrar a origem de cada alvo de treinamento.
 - Uma aprovação de evento autoriza somente a elegibilidade; não inicia treino.
 - Eventos evictados do buffer permanecem no registro de proveniência e não são apagados.
+- O CLI lê o replay com SQLite em modo somente leitura e não é chamado pela API.
+- Uma rejeição não salva checkpoint; o baseline continua sendo o checkpoint ativo.
+- A validação deve conter prompts independentes, com alvos conhecidos, que não
+  tenham sido usados no replay nem no treino anterior que está sendo avaliado.
 
 ## Limite de expectativa
 

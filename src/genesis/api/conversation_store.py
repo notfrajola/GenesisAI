@@ -15,6 +15,36 @@ class InvalidTrainingEventDecision(ValueError):
     """Raised when a training event is not eligible for the requested decision."""
 
 
+def read_approved_replay_examples(
+    database_path: Path, *, limit: int
+) -> list[dict[str, object]]:
+    if type(limit) is not int or limit < 1:
+        raise ValueError("limit must be a positive integer.")
+    path = Path(database_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Conversation database not found: {path}")
+    uri = f"{path.resolve().as_uri()}?mode=ro"
+    connection = sqlite3.connect(uri, uri=True, timeout=5)
+    connection.row_factory = sqlite3.Row
+    try:
+        rows = connection.execute(
+            """
+            SELECT e.id AS training_event_id, e.correction_id,
+                   e.source_user_message_id, e.source_assistant_message_id,
+                   e.prompt_snapshot, e.target_text, b.enqueued_at
+            FROM replay_buffer AS b
+            JOIN training_events AS e ON e.id = b.training_event_id
+            WHERE e.status = 'approved'
+            ORDER BY b.enqueued_at, b.sequence
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+    finally:
+        connection.close()
+    return [dict(row) for row in rows]
+
+
 class ConversationStore:
     def __init__(
         self, database_path: Path, replay_buffer_capacity: int = 10_000

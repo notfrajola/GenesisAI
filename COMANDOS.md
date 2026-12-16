@@ -63,6 +63,57 @@ A API compartilha os mesmos pesos entre os chats, mantém seus históricos separ
 
 Correções com contexto aparecem como pendentes de revisão. Em `http://127.0.0.1:8765/docs`, liste `GET /api/training-events?status=pending_review` e aprove ou rejeite cada uma por `POST /api/training-events/{id}/review`. Somente aprovação as inclui no buffer limitado, inspecionável por `GET /api/replay-buffer`; nenhuma dessas ações inicia treinamento.
 
+## Treinar um candidato offline com avaliação held-out
+
+Este comando é separado da API e deve ser invocado manualmente. Ele abre o
+banco SQLite em modo somente leitura e treina apenas exemplos aprovados no
+replay buffer. Antes de executar:
+
+1. Prepare um arquivo UTF-8 `JSONL`, com um objeto por linha e somente os campos
+   `prompt` e `target`. Cada alvo deve ser conhecido independentemente.
+2. Use prompts que não apareçam no replay buffer e que não tenham sido usados
+   no treino anterior do baseline. Não use os mesmos exemplos para treino e
+   validação.
+3. Escolha um baseline avaliado e um caminho novo para o candidato. O script
+   recusa sobrescrever qualquer arquivo candidato existente e nunca altera o
+   baseline.
+
+Exemplo de conteúdo para `validation-heldout.jsonl` (substitua por exemplos
+independentes adequados ao seu experimento):
+
+```json
+{"prompt":"User: Qual o código do item novo C?\nGenesis: ","target":"LIMA-42"}
+{"prompt":"User: Informe o código do item novo D.\nGenesis: ","target":"ORION-8"}
+```
+
+Após preparar o arquivo, rode na máquina RTX 4080:
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path .\src).Path
+$baseline = Read-Host "Caminho do checkpoint baseline avaliado"
+$baseline = (Resolve-Path $baseline).Path
+$validation = ".\.venv\validation-heldout.jsonl"
+$candidate = ".\.venv\candidates\genesis-candidate-$(Get-Date -Format 'yyyyMMdd-HHmmss').pt"
+
+.\.venv\Scripts\python.exe .\scripts\train_offline_candidate.py `
+  --baseline $baseline `
+  --validation $validation `
+  --candidate $candidate `
+  --database .\data\genesis.sqlite3 `
+  --steps 40 `
+  --batch-size 16 `
+  --seed 1234
+```
+
+O script exige CUDA na RTX 4080, não usa fallback para CPU, mede a loss média
+dos bytes-alvo e rejeita o candidato se a loss de qualquer exemplo held-out
+subir mais que `0.000001`. Em caso de regressão, encerra com `REJECTED` e não salva o
+candidato. Em caso de aprovação, o arquivo novo fica isolado em `.venv`; não é
+promovido automaticamente para a API. Continue apontando
+`GENESIS_CHECKPOINT_PATH` ao baseline até revisar o resultado. Para rollback,
+mantenha ou restaure o caminho anterior do baseline; ele não é modificado pelo
+experimento.
+
 ## Rodar testes e experimento
 
 ```powershell
