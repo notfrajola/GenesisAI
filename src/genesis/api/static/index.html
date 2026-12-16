@@ -39,7 +39,7 @@
           <div class="topbar-actions">
             <span class="live-indicator"><i></i> TELEMETRIA <b id="live-status">AO VIVO</b></span>
             <button class="icon-button" id="refresh-button" aria-label="Atualizar dados" title="Atualizar dados">↻</button>
-            <div class="avatar" aria-label="Genesis">G</div>
+            <div class="avatar" aria-label="Genesis">⌬</div>
           </div>
         </header>
 
@@ -53,13 +53,13 @@
               </div>
             </div>
             <div class="notice chat-generation-notice">
-              <b>i</b>
+              <b aria-hidden="true">ⓘ</b>
               <p><strong>Geração desativada.</strong> As mensagens são salvas localmente, mas o modelo ainda não produz respostas de chat. Nenhuma resposta ou treinamento é simulado.</p>
             </div>
             <div class="chat-grid">
               <article class="panel chat-panel" aria-labelledby="chat-title-0">
                 <div class="chat-heading">
-                  <div><div class="eyebrow">CONTEXTO ISOLADO 01</div><h2 id="chat-title-0">Chat 1</h2></div>
+                  <div><div class="eyebrow">CONTEXTO ISOLADO 01</div><h2 id="chat-title-0"><span class="chat-title-icon" aria-hidden="true">◉</span>Chat 1</h2></div>
                   <span class="chat-count" id="chat-count-0">0 mensagens</span>
                 </div>
                 <div class="chat-log" id="chat-log-0" role="log" aria-live="polite" aria-label="Histórico do Chat 1"></div>
@@ -72,7 +72,7 @@
               </article>
               <article class="panel chat-panel" aria-labelledby="chat-title-1">
                 <div class="chat-heading">
-                  <div><div class="eyebrow">CONTEXTO ISOLADO 02</div><h2 id="chat-title-1">Chat 2</h2></div>
+                  <div><div class="eyebrow">CONTEXTO ISOLADO 02</div><h2 id="chat-title-1"><span class="chat-title-icon" aria-hidden="true">◉</span>Chat 2</h2></div>
                   <span class="chat-count" id="chat-count-1">0 mensagens</span>
                 </div>
                 <div class="chat-log" id="chat-log-1" role="log" aria-live="polite" aria-label="Histórico do Chat 2"></div>
@@ -111,8 +111,8 @@
               </article>
               <article class="panel resources-panel">
                 <div class="panel-heading"><div><div class="eyebrow">SISTEMA</div><h2>Recursos da máquina</h2></div><span class="panel-live"><i></i> LOCAL</span></div>
-                <div class="resource-row"><b class="resource-symbol ram">R</b><div class="resource-info"><div><strong>Memória RAM</strong><span id="ram-percent">—</span></div><div class="resource-bar"><i id="ram-meter"></i></div><small id="ram-detail">Consultando memória do sistema</small></div></div>
-                <div class="resource-row"><b class="resource-symbol gpu">G</b><div class="resource-info"><div><strong>Memória VRAM</strong><span id="vram-percent">—</span></div><div class="resource-bar gpu-bar"><i id="vram-meter-secondary"></i></div><small id="gpu-utilization">Utilização de GPU indisponível</small></div></div>
+                <div class="resource-row"><b class="resource-symbol ram" aria-hidden="true">▤</b><div class="resource-info"><div><strong>Memória RAM</strong><span id="ram-percent">—</span></div><div class="resource-bar"><i id="ram-meter"></i></div><small id="ram-detail">Consultando memória do sistema</small></div></div>
+                <div class="resource-row"><b class="resource-symbol gpu" aria-hidden="true">▣</b><div class="resource-info"><div><strong>Memória VRAM</strong><span id="vram-percent">—</span></div><div class="resource-bar gpu-bar"><i id="vram-meter-secondary"></i></div><small id="gpu-utilization">Utilização de GPU indisponível</small></div></div>
                 <div class="resource-foot">RAM, VRAM e armazenamento são exibidos separadamente.</div>
               </article>
               <article class="panel training-panel">
@@ -136,7 +136,7 @@
 
           <section class="view" id="view-learning">
             <div class="page-heading compact"><div><div class="eyebrow"><i></i> TREINAMENTO</div><h1>Aprendizado<span>.</span></h1><p>Passos de otimização, avaliação e histórico das métricas.</p></div></div>
-            <div class="metric-grid learning-metrics"><article class="metric-card"><div class="metric-top"><span>ESTADO</span></div><div class="metric-value text-value" id="learning-state">Não iniciado</div><div class="metric-foot">Treinamento habilitado: não</div></article><article class="metric-card"><div class="metric-top"><span>PASSOS</span></div><div class="metric-value" id="learning-steps">—</div><div class="metric-foot">Sem otimizador ativo</div></article><article class="metric-card"><div class="metric-top"><span>LOSS DE TREINO</span></div><div class="metric-value" id="learning-train-loss">—</div><div class="metric-foot">Sem eventos registrados</div></article><article class="metric-card"><div class="metric-top"><span>LOSS DE VALIDAÇÃO</span></div><div class="metric-value" id="learning-validation-loss">—</div><div class="metric-foot">Sem conjunto avaliado</div></article></div>
+            <div class="metric-grid learning-metrics"><article class="metric-card"><div class="metric-top"><span>ESTADO</span><b aria-hidden="true">◉</b></div><div class="metric-value text-value" id="learning-state">Não iniciado</div><div class="metric-foot">Treinamento habilitado: não</div></article><article class="metric-card"><div class="metric-top"><span>PASSOS</span><b aria-hidden="true">↻</b></div><div class="metric-value" id="learning-steps">—</div><div class="metric-foot">Sem otimizador ativo</div></article><article class="metric-card"><div class="metric-top"><span>LOSS DE TREINO</span><b aria-hidden="true">⌁</b></div><div class="metric-value" id="learning-train-loss">—</div><div class="metric-foot">Sem eventos registrados</div></article><article class="metric-card"><div class="metric-top"><span>LOSS DE VALIDAÇÃO</span><b aria-hidden="true">◇</b></div><div class="metric-value" id="learning-validation-loss">—</div><div class="metric-foot">Sem conjunto avaliado</div></article></div>
             <article class="panel large-empty"><b>⌁</b><h2>Aguardando primeiro ciclo de aprendizado</h2><p>O painel exibirá métricas reais quando o pipeline de treinamento e avaliação estiver conectado.</p><p id="replay-buffer-summary">Replay buffer indisponível</p></article>
           </section>
 
@@ -148,12 +148,12 @@
               <article class="panel memory-card disabled"><div class="memory-head"><b>◇</b><em>DESATIVADA</em></div><h2>Memória semântica</h2><p>Associações consolidadas e recuperáveis.</p><div class="memory-stats"><span>UNIDADES<strong id="semantic-items">—</strong></span><span>TAMANHO<strong id="semantic-bytes">—</strong></span></div></article>
               <article class="panel memory-card"><div class="memory-head"><b>▧</b><em>NÃO CONFIGURADO</em></div><h2>Checkpoints</h2><p>Snapshots recuperáveis de pesos e estado de treino.</p><div class="memory-stats"><span>ARQUIVOS<strong id="checkpoint-count">—</strong></span><span>DISCO<strong id="checkpoint-bytes">—</strong></span></div></article>
             </div>
-            <div class="notice"><b>i</b><p><strong>Métricas separadas.</strong> RAM, VRAM e armazenamento em disco não são somados em uma única medida de memória.</p></div>
+            <div class="notice"><b aria-hidden="true">ⓘ</b><p><strong>Métricas separadas.</strong> RAM, VRAM e armazenamento em disco não são somados em uma única medida de memória.</p></div>
           </section>
 
           <section class="view" id="view-activity">
             <div class="page-heading compact"><div><div class="eyebrow"><i></i> EVENTOS</div><h1>Atividade<span>.</span></h1><p>Conversas, decisões de Moral e eventos locais.</p></div></div>
-            <div class="metric-grid activity-metrics"><article class="metric-card"><div class="metric-top"><span>CONVERSAS</span></div><div class="metric-value" id="activity-conversations">—</div><div class="metric-foot">Históricos persistidos localmente</div></article><article class="metric-card"><div class="metric-top"><span>DECISÕES DE MORAL</span></div><div class="metric-value" id="activity-moral">—</div><div class="metric-foot">Módulo Moral desativado</div></article><article class="metric-card"><div class="metric-top"><span>EVENTOS NA TIMELINE</span></div><div class="metric-value" id="activity-events">0</div><div class="metric-foot">Atividade disponível do armazenamento</div></article></div>
+            <div class="metric-grid activity-metrics"><article class="metric-card"><div class="metric-top"><span>CONVERSAS</span><b aria-hidden="true">◉</b></div><div class="metric-value" id="activity-conversations">—</div><div class="metric-foot">Históricos persistidos localmente</div></article><article class="metric-card"><div class="metric-top"><span>DECISÕES DE MORAL</span><b aria-hidden="true">⚖︎</b></div><div class="metric-value" id="activity-moral">—</div><div class="metric-foot">Módulo Moral desativado</div></article><article class="metric-card"><div class="metric-top"><span>EVENTOS NA TIMELINE</span><b aria-hidden="true">◷</b></div><div class="metric-value" id="activity-events">0</div><div class="metric-foot">Atividade disponível do armazenamento</div></article></div>
             <article class="panel table-panel"><div class="panel-heading"><div><div class="eyebrow">REGISTRO</div><h2>Timeline do Genesis</h2></div></div><div class="full-timeline" id="full-timeline"><div class="empty-activity" id="activity-empty"><b>◷</b><div><strong>Ainda sem eventos</strong><p>Conversas recentes serão exibidas aqui.</p></div></div></div></article>
           </section>
 
