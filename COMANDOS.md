@@ -43,6 +43,24 @@ $env:PYTHONPATH = (Resolve-Path .\src).Path
 
 O comando exige uma RTX 4080, não troca silenciosamente para CPU, confirma a contagem real de parâmetros dentro de 5% do alvo configurado e testa inferência determinística e round-trip de checkpoint sem treinar. O checkpoint temporário é removido ao terminar.
 
+## Avaliar geração controlada e habilitar no chat
+
+Este teste treina somente dois alvos sintéticos de um byte (`A -> Z` e `B -> Y`). Os prefixos avaliados são os próprios exemplos de treino: o teste verifica memorização/continuação exata, não generalização, fluência ou capacidade de conversa. Só salva o checkpoint se a perda cair pelo menos 20% e as duas continuações estiverem corretas. Se o arquivo padrão já existir, passe outro caminho com `--checkpoint`.
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path .\src).Path
+.\.venv\Scripts\python.exe .\scripts\evaluate_generation.py
+```
+
+Após `PASS CONTROLLED GENERATION`, habilite a inferência experimental apontando para o checkpoint recém-criado:
+
+```powershell
+$env:GENESIS_CHECKPOINT_PATH = (Resolve-Path .\.venv\genesisai-chat-probe\checkpoint.pt).Path
+.\.venv\Scripts\python.exe -m uvicorn genesis.api.main:app --host 127.0.0.1 --port 8765
+```
+
+A API compartilha os mesmos pesos entre os chats, mantém seus históricos separados e limita cada resposta a 32 bytes. Não ocorre treinamento durante o chat. Sem `GENESIS_CHECKPOINT_PATH`, a geração permanece desabilitada. Para voltar ao modo sem geração, remova a variável com `Remove-Item Env:GENESIS_CHECKPOINT_PATH` antes de iniciar o servidor.
+
 ## Rodar testes e experimento
 
 ```powershell

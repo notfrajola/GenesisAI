@@ -19,8 +19,10 @@ from pydantic import BaseModel, Field, field_validator
 from genesis import __version__
 from genesis.api.conversation_store import ConversationStore, InvalidCorrectionTarget
 from genesis.api.dashboard import build_dashboard_snapshot
+from genesis.core.configuration import GenesisConfig, load_model_config
 
 STATIC_DIR = Path(__file__).with_name("static")
+MAX_CHAT_GENERATION_BYTES = 32
 
 
 class ConversationCreate(BaseModel):
@@ -75,13 +77,40 @@ class ConversationDetail(ConversationSummary):
 
 
 class GenerationState(BaseModel):
-    status: Literal["disabled"]
+    status: Literal["disabled", "generated"]
     reason: str
 
 
 class MessageSubmissionResponse(BaseModel):
     message: MessageRecord
+    assistant_message: MessageRecord | None = None
     generation: GenerationState
+
+
+def _build_generation_prompt(
+    messages: list[dict[str, object]], context_bytes: int
+) -> str:
+    suffix = b"Genesis: "
+    available = context_bytes - len(suffix)
+    if available < 1:
+        raise ValueError("Model context is too short for the chat prompt.")
+    history_parts = []
+    for message in reversed(messages):
+        role = message.get("role")
+        content = message.get("content")
+        if role not in ("user", "assistant") or not isinstance(content, str):
+            raise ValueError("Conversation contains an invalid message.")
+        speaker = "User" if role == "user" else "Genesis"
+        segment = f"{speaker}: {content}\n".encode()
+        if len(segment) > available:
+            history_parts.append(segment[-available:])
+            break
+        history_parts.append(segment)
+        available -= len(segment)
+        if available == 0:
+            break
+    history = b"".join(reversed(history_parts))
+    return (history + suffix).decode("utf-8", errors="ignore")
 
 
 def _database_path() -> Path:
@@ -89,23 +118,68 @@ def _database_path() -> Path:
     return Path(configured) if configured else Path("data") / "genesis.sqlite3"
 
 
-def create_app(database_path: Path | None = None) -> FastAPI:
+def create_app(
+    database_path: Path | None = None,
+    checkpoint_path: Path | None = None,
+    model_config: GenesisConfig | None = None,
+) -> FastAPI:
+    configured_checkpoint = checkpoint_path
+    if configured_checkpoint is None:
+        configured_path = os.environ.get("GENESIS_CHECKPOINT_PATH")
+        if configured_path:
+            configured_checkpoint = Path(configured_path)
+
     @asynccontextmanager
     async def lifespan(application: FastAPI):
         application.state.conversation_store = ConversationStore(
             database_path or _database_path()
         )
+        application.state.generation_model = None
+        application.state.generation_device = None
+        if configured_checkpoint is not None:
+            import torch
+
+            from genesis.core.checkpoints import load_checkpoint
+            from genesis.core.generation import CONTROLLED_GENERATION_SUITE
+            from genesis.core.neural_network import GenesisNetwork
+
+            config = model_config or load_model_config()
+            device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+            model = GenesisNetwork(config).to(device).eval()
+            checkpoint_metadata = load_checkpoint(
+                model, configured_checkpoint, map_location=device
+            )
+            evaluation = checkpoint_metadata.evaluation
+            loss_reduction = (
+                evaluation.get("loss_reduction") if evaluation is not None else None
+            )
+            if (
+                evaluation is None
+                or evaluation.get("suite") != CONTROLLED_GENERATION_SUITE
+                or evaluation.get("cases") != 2
+                or evaluation.get("passed") != 2
+                or type(loss_reduction) not in (int, float)
+                or loss_reduction < 0.20
+            ):
+                raise ValueError(
+                    "Chat generation requires a checkpoint that passed the "
+                    "controlled-generation evaluation."
+                )
+            application.state.generation_model = model
+            application.state.generation_device = str(device)
         yield
 
     application = FastAPI(
         title="Genesis Local API",
         version=__version__,
         description=(
-            "Local-only dashboard and conversation API. Chat generation and automatic "
-            "training are not enabled."
+            "Local-only API. Chat generation requires an explicit local checkpoint; "
+            "automatic training is disabled."
         ),
         lifespan=lifespan,
     )
+    application.state.generation_model = None
+    application.state.generation_device = None
     application.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     def get_store(request: Request) -> ConversationStore:
@@ -116,28 +190,33 @@ def create_app(database_path: Path | None = None) -> FastAPI:
         return FileResponse(STATIC_DIR / "index.html")
 
     @application.get("/health")
-    async def health() -> dict[str, str | bool]:
+    async def health(request: Request) -> dict[str, str | bool]:
         return {
             "status": "ok",
             "project": "Genesis",
             "version": __version__,
             "training_enabled": False,
-            "generation_enabled": False,
+            "generation_enabled": request.app.state.generation_model is not None,
         }
 
     @application.get("/api/status")
-    async def api_status() -> dict[str, str | bool]:
+    async def api_status(request: Request) -> dict[str, str | bool]:
         return {
             "status": "ok",
-            "generation_enabled": False,
+            "generation_enabled": request.app.state.generation_model is not None,
             "training_enabled": False,
         }
 
     @application.get("/api/dashboard/summary")
     async def dashboard_summary(
+        request: Request,
         store: Annotated[ConversationStore, Depends(get_store)],
     ) -> dict[str, object]:
-        return build_dashboard_snapshot(store)
+        return build_dashboard_snapshot(
+            store,
+            request.app.state.generation_model,
+            request.app.state.generation_device,
+        )
 
     @application.websocket("/ws/dashboard")
     async def dashboard_updates(websocket: WebSocket) -> None:
@@ -146,7 +225,13 @@ def create_app(database_path: Path | None = None) -> FastAPI:
         try:
             while True:
                 await websocket.receive_text()
-                await websocket.send_json(build_dashboard_snapshot(store))
+                await websocket.send_json(
+                    build_dashboard_snapshot(
+                        store,
+                        websocket.app.state.generation_model,
+                        websocket.app.state.generation_device,
+                    )
+                )
         except WebSocketDisconnect:
             return
 
@@ -188,11 +273,46 @@ def create_app(database_path: Path | None = None) -> FastAPI:
     async def add_user_message(
         conversation_id: str,
         request: TextSubmission,
+        http_request: Request,
         store: Annotated[ConversationStore, Depends(get_store)],
     ) -> dict[str, object]:
         message = store.add_user_message(conversation_id, request.content)
         if message is None:
             raise HTTPException(status_code=404, detail="Conversa nao encontrada.")
+        model = http_request.app.state.generation_model
+        if model is not None:
+            from genesis.core.generation import generate_text
+
+            conversation = store.get_conversation(conversation_id)
+            if conversation is None:
+                raise HTTPException(
+                    status_code=404, detail="Conversa nao encontrada."
+                )
+            messages = conversation["messages"]
+            if not isinstance(messages, list):
+                raise RuntimeError("Persisted conversation messages have an invalid shape.")
+            prompt = _build_generation_prompt(messages, model.config.context_bytes)
+            generated_content = generate_text(
+                model, prompt, max_new_bytes=MAX_CHAT_GENERATION_BYTES
+            )
+            assistant_message = store.add_assistant_message(
+                conversation_id, generated_content
+            )
+            if assistant_message is None:
+                raise HTTPException(
+                    status_code=404, detail="Conversa nao encontrada."
+                )
+            return {
+                "message": {**message, "corrections": []},
+                "assistant_message": {**assistant_message, "corrections": []},
+                "generation": {
+                    "status": "generated",
+                    "reason": (
+                        "Resposta experimental de checkpoint local (32 bytes); "
+                        "nao demonstra capacidade conversacional geral e nao treinou o modelo."
+                    ),
+                },
+            }
         return {
             "message": {**message, "corrections": []},
             "generation": {

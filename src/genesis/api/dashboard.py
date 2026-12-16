@@ -109,7 +109,11 @@ def _gpu_memory() -> dict[str, Any]:
     }
 
 
-def build_dashboard_snapshot(conversation_store: Any | None = None) -> dict[str, Any]:
+def build_dashboard_snapshot(
+    conversation_store: Any | None = None,
+    model: Any | None = None,
+    inference_device: str | None = None,
+) -> dict[str, Any]:
     conversations = (
         conversation_store.list_conversations()
         if conversation_store is not None
@@ -129,17 +133,27 @@ def build_dashboard_snapshot(conversation_store: Any | None = None) -> dict[str,
             for conversation in reversed(conversations[-5:])
         ]
 
+    parameter_count = model.parameter_count() if model is not None else None
+    parameter_target = 5_000_000
     return {
         "updated_at": datetime.now(UTC).isoformat(),
         "project": {"name": "Genesis", "version": __version__},
         "core": {
-            "status": "not_initialized",
+            "status": "ready" if model is not None else "not_initialized",
             "training_enabled": False,
-            "parameter_count": None,
-            "parameter_target": 5_000_000,
-            "parameter_delta": None,
-            "architecture_version": None,
-            "layers": None,
+            "generation_enabled": model is not None,
+            "inference_device": inference_device,
+            "parameter_count": parameter_count,
+            "parameter_target": parameter_target,
+            "parameter_delta": (
+                parameter_count - parameter_target
+                if parameter_count is not None
+                else None
+            ),
+            "architecture_version": (
+                "byte_level_decoder" if model is not None else None
+            ),
+            "layers": model.config.layers if model is not None else None,
             "units": None,
             "connections": None,
         },

@@ -1,4 +1,5 @@
 """Versioned, weights-only checkpoints for the Genesis model."""
+import math
 import os
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
@@ -20,6 +21,24 @@ class CheckpointMetadata:
     created_at: str
     torch_version: str
     optimizer_state_included: bool
+    evaluation: dict[str, str | int | float] | None
+
+
+def _validate_evaluation(
+    evaluation: object,
+) -> dict[str, str | int | float] | None:
+    if evaluation is None:
+        return None
+    if not isinstance(evaluation, dict):
+        raise TypeError("Checkpoint evaluation metadata must be a mapping.")
+    if any(
+        not isinstance(key, str)
+        or type(value) not in (str, int, float)
+        or (type(value) is float and not math.isfinite(value))
+        for key, value in evaluation.items()
+    ):
+        raise ValueError("Checkpoint evaluation metadata contains invalid values.")
+    return evaluation
 
 
 def save_checkpoint(
@@ -28,12 +47,14 @@ def save_checkpoint(
     *,
     seed: int,
     optimizer: Optimizer | None = None,
+    evaluation: dict[str, str | int | float] | None = None,
 ) -> CheckpointMetadata:
     if type(seed) is not int or seed < 0:
         raise ValueError("seed must be a nonnegative integer.")
     checkpoint_path = Path(path)
     if checkpoint_path.exists():
         raise FileExistsError(f"Checkpoint already exists: {checkpoint_path}")
+    validated_evaluation = _validate_evaluation(evaluation)
 
     created_at = datetime.now(UTC).isoformat()
     payload = {
@@ -43,6 +64,7 @@ def save_checkpoint(
             name: value.detach().cpu() for name, value in model.state_dict().items()
         },
         "optimizer_state": optimizer.state_dict() if optimizer is not None else None,
+        "evaluation": validated_evaluation,
         "seed": seed,
         "created_at": created_at,
         "torch_version": str(torch.__version__),
@@ -67,6 +89,7 @@ def save_checkpoint(
         created_at=created_at,
         torch_version=str(torch.__version__),
         optimizer_state_included=optimizer is not None,
+        evaluation=validated_evaluation,
     )
 
 
@@ -113,6 +136,7 @@ def load_checkpoint(
             raise ValueError(f"Checkpoint tensor is invalid: {name}")
 
     optimizer_state = payload.get("optimizer_state")
+    evaluation = _validate_evaluation(payload.get("evaluation"))
     if optimizer is not None and not isinstance(optimizer_state, dict):
         raise ValueError("Checkpoint does not contain optimizer state.")
 
@@ -124,4 +148,5 @@ def load_checkpoint(
         created_at=created_at,
         torch_version=torch_version,
         optimizer_state_included=isinstance(optimizer_state, dict),
+        evaluation=evaluation,
     )

@@ -2,7 +2,7 @@
 
 GenesisAI é um experimento local de aprendizado neural contínuo, iniciado com pesos aleatórios e sem corpus linguístico, modelo pré-treinado ou acesso a serviços externos.
 
-> Estado atual: o núcleo byte-level, o treino experimental e a associação azul/verde passaram por testes controlados. A API local já persiste conversas e correções explícitas, mas geração de chat e treinamento automático continuam desabilitados. Moral, memória consolidada e evolução estrutural ainda não foram implementados.
+> Estado atual: o núcleo byte-level, o treino experimental e a associação azul/verde passaram por testes controlados. A API persiste conversas e correções; geração byte-level experimental exige configuração explícita de um checkpoint local. Treinamento automático permanece desativado. Moral, memória consolidada e evolução estrutural ainda não foram implementados.
 
 ## Princípios do projeto
 

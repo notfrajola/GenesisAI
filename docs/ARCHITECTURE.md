@@ -10,7 +10,7 @@ Modelo neural causal inicializado aleatoriamente. A proposta inicial é um Trans
 A representação de bytes (0 a 255) é uma codificação técnica fixa, não um vocabulário semântico pré-aprendido. O modelo não recebe embeddings ou pesos linguísticos pré-treinados.
 
 ### Conversation Manager
-The current local API persists multiple conversations and isolated message histories in SQLite. All conversations are intended to share one Genesis identity, but the model is not yet connected to response generation. User messages are stored and the API explicitly reports generation as disabled instead of returning a fabricated answer. See [LOCAL_API.md](LOCAL_API.md) for the HTTP contract.
+The local API persists conversations and isolated histories in SQLite. When a checkpoint path is explicitly configured, all conversations use one shared Genesis model while each request receives only that conversation's bounded history. Greedy generation is limited to 32 bytes and labeled experimental; it does not train the model. Without a checkpoint, the API reports generation as disabled instead of returning a fabricated answer. See [LOCAL_API.md](LOCAL_API.md) for the HTTP contract.
 
 ### Memory System
 Separar explicitamente:
@@ -79,6 +79,8 @@ Cada checkpoint deve registrar versão do código, configuração, seed, arquite
 O formato genérico atual salva configuração da arquitetura, pesos, seed, data e versão do PyTorch; o estado do otimizador é incluído quando fornecido. O carregamento usa `weights_only`, valida formato e arquitetura, e não sobrescreve checkpoints existentes.
 
 O script `scripts/validate_rtx4080.py` verifica a configuração, a contagem de parâmetros, a inferência determinística e a restauração do checkpoint na GPU de referência, sem executar treinamento.
+
+O script `scripts/evaluate_generation.py` treina e avalia duas continuações curtas (`A -> Z`, `B -> Y`) nos mesmos exemplos de treino. A aprovação verifica memorização/continuação exata, não generalização; não atesta fluência ou habilidade de conversa geral.
 
 ## 4. Segurança de execução
 

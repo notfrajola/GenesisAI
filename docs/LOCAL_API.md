@@ -1,6 +1,6 @@
 # API local de conversas
 
-A API fornece persistência local para o dashboard. Ela não chama serviços externos, não treina automaticamente e ainda não gera respostas com o modelo Genesis.
+A API fornece persistência local para o dashboard. Ela não chama serviços externos nem treina automaticamente. Por padrão, a geração fica desativada; pode ser habilitada explicitamente com um checkpoint local.
 
 ## Executar
 
@@ -11,6 +11,8 @@ Na raiz do repositório, com as dependências instaladas:
 ```
 
 O armazenamento padrão fica em `data/genesis.sqlite3`, ignorado pelo Git. Para usar outro arquivo, defina `GENESIS_DATABASE_PATH` antes de iniciar o servidor.
+
+Para habilitar geração experimental, defina `GENESIS_CHECKPOINT_PATH` para um checkpoint produzido pelo teste controlado antes de iniciar. A API exige metadados de aprovação para os dois casos do conjunto `controlled_generation_v1` e redução de perda de pelo menos 20%. Esses dois prefixos também aparecem no treino; o teste comprova memorização de continuações exatas, não generalização. Se o caminho estiver definido mas o arquivo, formato, arquitetura ou avaliação forem inválidos, a API falha ao iniciar; não há fallback silencioso para um modelo aleatório. Sem essa variável, geração permanece desativada.
 
 ## Endpoints
 
@@ -28,9 +30,11 @@ Base local: `http://127.0.0.1:8765`
 | `GET` | `/api/dashboard/summary` | Retorna métricas disponíveis e o estado dos componentes. |
 | `WS` | `/ws/dashboard` | Envia uma atualização do resumo a cada solicitação `refresh` do cliente. |
 
-O envio de uma mensagem do usuário retorna `generation.status = "disabled"` e explica que o Genesis ainda não gera respostas de chat. A mensagem é persistida, mas a API não inventa uma resposta.
+Sem checkpoint configurado, o envio retorna `generation.status = "disabled"` e persiste somente a mensagem do usuário. Com checkpoint válido, a API carrega um único modelo compartilhado pelos chats, inclui o histórico isolado daquela conversa como contexto e persiste uma mensagem `assistant` gerada por greedy decoding. A resposta é limitada a 32 bytes; bytes que não formam UTF-8 são substituídos na exibição.
 
-Uma correção somente pode apontar para uma mensagem com papel `assistant`. Cada correção é preservada como evento separado e tem status `recorded_not_trained`: registrar uma correção **não** altera os pesos nem inicia treinamento. Até haver geração de respostas, o endpoint de correção está preparado para integração futura, mas não haverá mensagens do Genesis criadas automaticamente.
+Essa geração é experimental: comprova apenas que um checkpoint pode completar bytes a partir do contexto. Não demonstra competência conversacional geral. A API informa essa limitação na resposta e não treina o modelo durante a inferência. O endpoint de status reflete se um checkpoint foi carregado; treinamento automático continua desabilitado.
+
+Uma correção somente pode apontar para uma mensagem com papel `assistant`. Cada correção é preservada como evento separado e tem status `recorded_not_trained`: registrar uma correção **não** altera os pesos nem inicia treinamento. Sem checkpoint, nenhuma mensagem do Genesis é criada automaticamente.
 
 Os históricos são isolados por conversa. A API não oferece exclusão de conversas nesta etapa. A interface e a API devem permanecer locais; inicie o servidor vinculado a `127.0.0.1`, nunca a `0.0.0.0`.
 
@@ -40,4 +44,4 @@ O dashboard mede RAM do sistema, VRAM CUDA quando disponível e o total real de 
 
 ## Contrato de mensagem
 
-O detalhe de uma conversa retorna mensagens com `id`, `conversation_id`, `role`, `content`, `created_at` e uma lista `corrections`. Uma correção inclui `corrected_content`, data de criação e status. Consulte `/docs` no servidor para o esquema OpenAPI completo.
+O detalhe de uma conversa retorna mensagens com `id`, `conversation_id`, `role`, `content`, `created_at` e uma lista `corrections`. O envio retorna `assistant_message` quando a geração experimental está habilitada; caso contrário esse campo é nulo. Uma correção inclui `corrected_content`, data de criação e status. Consulte `/docs` no servidor para o esquema OpenAPI completo.

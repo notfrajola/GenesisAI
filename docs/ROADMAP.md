@@ -12,12 +12,13 @@
 - [ ] Implementar modelo byte-level inicializado aleatoriamente.
 - [x] Testar contagem real de parâmetros.
 - [x] Criar checkpoint e restauração.
-- [ ] Criar testes de determinismo e shape.
+- [x] Criar testes de determinismo e shape.
+- [x] Avaliar continuacoes controladas de bytes antes de habilitar inferência experimental.
 
 ## Fase 2: Conversas e observabilidade
-- [x] API local para conversas e dashboard (geração de chat ainda desativada).
+- [x] API local para conversas e dashboard (geração experimental opt-in via checkpoint local).
 - [x] Persistência SQLite de conversas, mensagens e correções explícitas.
-- [x] Dois históricos separados na interface; conexão dos contextos ao mesmo núcleo pendente.
+- [x] Dois históricos separados com contextos próprios conectados ao mesmo núcleo.
 - [x] Dashboard inicial e WebSocket (telemetria de fundação; integração dos componentes pendente).
 - [x] Métricas de RAM e VRAM; utilização GPU depende de PyNVML.
 

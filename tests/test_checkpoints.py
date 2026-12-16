@@ -19,7 +19,18 @@ def test_checkpoint_restores_model_and_optimizer_state(tmp_path) -> None:
     expected_logits = model(inputs).detach()
     checkpoint = tmp_path / "nested" / "model.pt"
 
-    saved = save_checkpoint(model, checkpoint, seed=123, optimizer=optimizer)
+    evaluation = {
+        "suite": "controlled_generation_v1",
+        "cases": 2,
+        "passed": 2,
+    }
+    saved = save_checkpoint(
+        model,
+        checkpoint,
+        seed=123,
+        optimizer=optimizer,
+        evaluation=evaluation,
+    )
     restored = _small_model()
     restored_optimizer = torch.optim.AdamW(restored.parameters(), lr=0.001)
     loaded = load_checkpoint(restored, checkpoint, optimizer=restored_optimizer)
@@ -28,6 +39,7 @@ def test_checkpoint_restores_model_and_optimizer_state(tmp_path) -> None:
     assert loaded.seed == saved.seed == 123
     assert loaded.created_at == saved.created_at
     assert loaded.optimizer_state_included
+    assert loaded.evaluation == evaluation
     assert restored_optimizer.state_dict()["state"]
 
 
