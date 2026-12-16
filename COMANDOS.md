@@ -7,14 +7,24 @@ Este procedimento testa o experimento de associação por cor **na máquina dedi
 1. Publique no GitHub os commits que contêm `scripts/probe_color_associations.py` e as alterações relacionadas.
 2. Na máquina com a RTX 4080, abra o PowerShell e vá para a cópia do repositório.
 3. Confira `git status --short`. Se houver alterações locais que você queira preservar, não continue com `git pull` até resolvê-las.
-4. O ambiente `.venv` precisa ter Python 3.11, PyTorch 2.7.1 com CUDA 12.8 e as dependências de desenvolvimento do projeto.
+4. O ambiente `.venv` precisa ter Python 3.11, PyTorch 2.7.1 com CUDA 12.8 e as dependências de desenvolvimento do projeto. Se ainda não existir, crie-o com `py -3.11 -m venv .venv`.
 
-## Atualizar e confirmar o hardware
+## Atualizar e preparar o ambiente
 
 ```powershell
 cd C:\AI\GenesisAI
-git pull origin master
+git pull origin main
 
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements-cuda.txt
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+```
+
+O manifesto CUDA instala PyTorch. A instalação editável do projeto adiciona FastAPI, pytest e o pacote `genesis`, resolvendo os imports usados pelos testes. Esses comandos de instalação precisam de internet.
+
+## Confirmar o hardware
+
+```powershell
 $gpu = .\.venv\Scripts\python.exe -c "import torch; print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CUDA indisponivel')"
 $gpu
 if ($gpu -notmatch 'RTX 4080') { throw "Esperada RTX 4080; detectado: $gpu" }
@@ -26,7 +36,7 @@ Se o comando não reconhecer uma RTX 4080, pare e resolva o ambiente CUDA antes 
 
 ```powershell
 $env:PYTHONPATH = (Resolve-Path .\src).Path
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m pytest -v
 
 $checkpoint = ".\.venv\genesisai-color-demo\checkpoint-4080-$(Get-Date -Format 'yyyyMMdd-HHmmss').pt"
 .\.venv\Scripts\python.exe .\scripts\probe_color_associations.py train --steps 80 --device cuda --checkpoint $checkpoint
@@ -37,9 +47,9 @@ O nome do checkpoint inclui data e hora para evitar sobrescrever experimentos an
 
 ## Resultado esperado
 
-- Os testes terminam com `OK`.
+- O pré-teste identifica a RTX 4080 e os testes terminam com `passed`.
 - O treino informa `PASS TRAIN`.
-- A verificação informa a RTX 4080, 100% de acerto nos exemplos vistos e nos pares inéditos, e termina com `PASS ASSOCIATION`.
+- A verificação registra 100% de acerto nos exemplos vistos e nos pares inéditos, e termina com `PASS ASSOCIATION`.
 - A verificação recarrega os pesos em outro processo, sem novo treino.
 
 Guarde a saída completa dos comandos e compartilhe-a para registrar o resultado. Se qualquer etapa falhar, não trate o experimento como validado; envie a mensagem de erro e a saída do comando de hardware.
