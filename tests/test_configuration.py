@@ -2,6 +2,7 @@ import pytest
 
 from genesis.core.configuration import (
     GenesisConfig,
+    load_active_episode_limit,
     load_episodic_memory_enabled,
     load_model_config,
     load_replay_buffer_size,
@@ -51,3 +52,20 @@ def test_episodic_memory_setting_is_a_validated_boolean(tmp_path) -> None:
     )
     with pytest.raises(TypeError, match="must be a boolean"):
         load_episodic_memory_enabled(config_path)
+
+
+def test_active_episode_limit_is_validated_from_configuration(tmp_path) -> None:
+    config_path = tmp_path / "retention.yaml"
+    config_path.write_text(
+        "memory:\n  episodic_enabled: true\n  active_episode_limit: 12\n",
+        encoding="utf-8",
+    )
+    assert load_active_episode_limit() == 10_000
+    assert load_active_episode_limit(config_path) == 12
+
+    config_path.write_text(
+        "memory:\n  episodic_enabled: true\n  active_episode_limit: 0\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="positive integer"):
+        load_active_episode_limit(config_path)

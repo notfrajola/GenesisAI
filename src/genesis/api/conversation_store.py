@@ -15,6 +15,10 @@ class InvalidTrainingEventDecision(ValueError):
     """Raised when a training event is not eligible for the requested decision."""
 
 
+class EpisodicMemoryStateError(ValueError):
+    """Raised when an episodic-memory state transition is invalid."""
+
+
 def read_approved_replay_examples(
     database_path: Path, *, limit: int
 ) -> list[dict[str, object]]:
@@ -52,14 +56,18 @@ class ConversationStore:
         replay_buffer_capacity: int = 10_000,
         *,
         episodic_memory_enabled: bool = True,
+        active_episode_limit: int = 10_000,
     ) -> None:
         if type(replay_buffer_capacity) is not int or replay_buffer_capacity < 1:
             raise ValueError("replay_buffer_capacity must be a positive integer.")
         if type(episodic_memory_enabled) is not bool:
             raise TypeError("episodic_memory_enabled must be a boolean.")
+        if type(active_episode_limit) is not int or active_episode_limit < 1:
+            raise ValueError("active_episode_limit must be a positive integer.")
         self.database_path = database_path
         self.replay_buffer_capacity = replay_buffer_capacity
         self.episodic_memory_enabled = episodic_memory_enabled
+        self.active_episode_limit = active_episode_limit
         self.database_path.parent.mkdir(parents=True, exist_ok=True)
         self.initialize()
 
@@ -169,6 +177,7 @@ class ConversationStore:
                     message_id TEXT UNIQUE REFERENCES messages(id),
                     correction_id TEXT UNIQUE REFERENCES corrections(id),
                     created_at TEXT NOT NULL,
+                    archived_at TEXT,
                     CHECK (
                         (message_id IS NOT NULL AND correction_id IS NULL)
                         OR
@@ -177,12 +186,33 @@ class ConversationStore:
                 );
                 CREATE INDEX IF NOT EXISTS episodic_memories_created
                     ON episodic_memories(created_at, id);
+                CREATE TABLE IF NOT EXISTS memory_retention_events (
+                    id TEXT PRIMARY KEY,
+                    episodic_memory_id TEXT NOT NULL
+                        REFERENCES episodic_memories(id),
+                    action TEXT NOT NULL CHECK (action IN ('archived', 'restored')),
+                    policy_version TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    actor TEXT NOT NULL CHECK (actor IN ('retention_policy', 'user')),
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS memory_retention_events_created
+                    ON memory_retention_events(created_at, id);
                 """
             )
+            episodic_columns = {
+                row["name"]
+                for row in connection.execute("PRAGMA table_info(episodic_memories)")
+            }
+            if "archived_at" not in episodic_columns:
+                connection.execute(
+                    "ALTER TABLE episodic_memories ADD COLUMN archived_at TEXT"
+                )
             self._backfill_training_events(connection)
             self._backfill_replay_buffer(connection)
             if self.episodic_memory_enabled and not episodic_table_existed:
                 self._backfill_episodic_memories(connection)
+            self._enforce_active_episode_limit(connection)
 
     @staticmethod
     def _backfill_training_events(connection: sqlite3.Connection) -> None:
@@ -459,6 +489,7 @@ class ConversationStore:
                     """,
                     (str(uuid4()), conversation_id, message_id, now),
                 )
+                self._enforce_active_episode_limit(connection)
             connection.execute(
                 "UPDATE conversations SET updated_at = ? WHERE id = ?",
                 (now, conversation_id),
@@ -506,6 +537,7 @@ class ConversationStore:
                     """,
                     (str(uuid4()), message["conversation_id"], correction_id, now),
                 )
+                self._enforce_active_episode_limit(connection)
             eligible = bool(
                 message["prompt_snapshot"] and message["reply_to_message_id"]
             )
@@ -673,17 +705,25 @@ class ConversationStore:
         return {"items": count, "capacity": self.replay_buffer_capacity}
 
     def list_episodic_memories(
-        self, *, limit: int = 100, offset: int = 0
+        self,
+        *,
+        limit: int = 100,
+        offset: int = 0,
+        include_archived: bool = False,
     ) -> list[dict[str, object]]:
         if type(limit) is not int or not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500.")
         if type(offset) is not int or offset < 0:
             raise ValueError("offset must be a nonnegative integer.")
+        if type(include_archived) is not bool:
+            raise TypeError("include_archived must be a boolean.")
+        archive_filter = "" if include_archived else "WHERE e.archived_at IS NULL"
         with self._connection() as connection:
             rows = connection.execute(
-                """
+                f"""
                 SELECT e.id, e.conversation_id, e.created_at,
                        COALESCE(e.message_id, e.correction_id) AS source_id,
+                       e.archived_at,
                        CASE WHEN e.message_id IS NULL
                            THEN 'correction' ELSE 'message' END AS source_kind,
                        COALESCE(m.role, 'correction') AS role,
@@ -691,6 +731,7 @@ class ConversationStore:
                 FROM episodic_memories AS e
                 LEFT JOIN messages AS m ON m.id = e.message_id
                 LEFT JOIN corrections AS c ON c.id = e.correction_id
+                {archive_filter}
                 ORDER BY e.created_at DESC, e.id DESC
                 LIMIT ? OFFSET ?
                 """,
@@ -702,16 +743,147 @@ class ConversationStore:
         with self._connection() as connection:
             row = connection.execute(
                 """
-                SELECT COUNT(*) AS items,
-                       COALESCE(
-                           SUM(length(CAST(
-                               COALESCE(m.content, c.corrected_content) AS BLOB
-                           ))),
-                           0
-                       ) AS bytes
+                SELECT
+                    COALESCE(SUM(e.archived_at IS NULL), 0) AS items,
+                    COALESCE(SUM(e.archived_at IS NOT NULL), 0) AS archived_items,
+                    COALESCE(SUM(
+                        CASE WHEN e.archived_at IS NULL THEN
+                            length(CAST(
+                                COALESCE(m.content, c.corrected_content) AS BLOB
+                            ))
+                        ELSE 0 END
+                    ), 0) AS bytes,
+                    COALESCE(SUM(
+                        CASE WHEN e.archived_at IS NOT NULL THEN
+                            length(CAST(
+                                COALESCE(m.content, c.corrected_content) AS BLOB
+                            ))
+                        ELSE 0 END
+                    ), 0) AS archived_bytes
                 FROM episodic_memories AS e
                 LEFT JOIN messages AS m ON m.id = e.message_id
                 LEFT JOIN corrections AS c ON c.id = e.correction_id
                 """
             ).fetchone()
-        return {"items": row["items"], "bytes": row["bytes"]}
+        return {
+            "items": row["items"],
+            "bytes": row["bytes"],
+            "archived_items": row["archived_items"],
+            "archived_bytes": row["archived_bytes"],
+            "active_limit": self.active_episode_limit,
+        }
+
+    def list_memory_retention_events(
+        self, *, limit: int = 100, offset: int = 0
+    ) -> list[dict[str, object]]:
+        if type(limit) is not int or not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500.")
+        if type(offset) is not int or offset < 0:
+            raise ValueError("offset must be a nonnegative integer.")
+        with self._connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT id, episodic_memory_id, action, policy_version,
+                       reason, actor, created_at
+                FROM memory_retention_events
+                ORDER BY created_at DESC, id DESC
+                LIMIT ? OFFSET ?
+                """,
+                (limit, offset),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def restore_episodic_memory(
+        self, memory_id: str
+    ) -> dict[str, object] | None:
+        with self._connection() as connection:
+            memory = connection.execute(
+                """
+                SELECT archived_at FROM episodic_memories WHERE id = ?
+                """,
+                (memory_id,),
+            ).fetchone()
+            if memory is None:
+                return None
+            if memory["archived_at"] is None:
+                raise EpisodicMemoryStateError("Episode is already active.")
+
+            restored_at = self._now()
+            connection.execute(
+                "UPDATE episodic_memories SET archived_at = NULL WHERE id = ?",
+                (memory_id,),
+            )
+            connection.execute(
+                """
+                INSERT INTO memory_retention_events (
+                    id, episodic_memory_id, action, policy_version,
+                    reason, actor, created_at
+                ) VALUES (?, ?, 'restored', 'active_limit_fifo_v1',
+                          'user_request', 'user', ?)
+                """,
+                (str(uuid4()), memory_id, restored_at),
+            )
+            self._enforce_active_episode_limit(
+                connection, exclude_memory_id=memory_id
+            )
+            restored = connection.execute(
+                """
+                SELECT e.id, e.conversation_id, e.created_at,
+                       COALESCE(e.message_id, e.correction_id) AS source_id,
+                       e.archived_at,
+                       CASE WHEN e.message_id IS NULL
+                           THEN 'correction' ELSE 'message' END AS source_kind,
+                       COALESCE(m.role, 'correction') AS role,
+                       COALESCE(m.content, c.corrected_content) AS content
+                FROM episodic_memories AS e
+                LEFT JOIN messages AS m ON m.id = e.message_id
+                LEFT JOIN corrections AS c ON c.id = e.correction_id
+                WHERE e.id = ?
+                """,
+                (memory_id,),
+            ).fetchone()
+        return dict(restored)
+
+    def _enforce_active_episode_limit(
+        self,
+        connection: sqlite3.Connection,
+        *,
+        exclude_memory_id: str | None = None,
+    ) -> None:
+        active_count = connection.execute(
+            "SELECT COUNT(*) AS count FROM episodic_memories WHERE archived_at IS NULL"
+        ).fetchone()["count"]
+        overflow = active_count - self.active_episode_limit
+        if overflow <= 0:
+            return
+
+        query = """
+            SELECT id FROM episodic_memories
+            WHERE archived_at IS NULL
+        """
+        parameters: tuple[str | int, ...] = ()
+        if exclude_memory_id is not None:
+            query += " AND id != ?"
+            parameters = (exclude_memory_id,)
+        query += " ORDER BY created_at, id LIMIT ?"
+        parameters += (overflow,)
+        oldest = connection.execute(query, parameters).fetchall()
+        for row in oldest:
+            archived_at = self._now()
+            connection.execute(
+                """
+                UPDATE episodic_memories SET archived_at = ?
+                WHERE id = ? AND archived_at IS NULL
+                """,
+                (archived_at, row["id"]),
+            )
+            connection.execute(
+                """
+                INSERT INTO memory_retention_events (
+                    id, episodic_memory_id, action, policy_version,
+                    reason, actor, created_at
+                ) VALUES (?, ?, 'archived', 'active_limit_fifo_v1',
+                          'active_episode_limit', 'retention_policy', ?)
+                """,
+                (str(uuid4()), row["id"], archived_at),
+            )

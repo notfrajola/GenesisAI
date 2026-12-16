@@ -133,6 +133,10 @@ function render(snapshot) {
     "episodic-memory-status",
     memory.episodic.status === "available" ? "ATIVA" : "DESATIVADA",
   );
+  setText(
+    "episodic-archive-summary",
+    `Arquivados: ${formatNumber(memory.episodic.archived_items)} · limite ativo: ${formatNumber(memory.episodic.active_limit)}`,
+  );
   setText("semantic-items", memoryValue(memory.semantic, "items", formatNumber));
   setText("semantic-bytes", memoryValue(memory.semantic, "bytes", formatBytes));
   setText("checkpoint-count", memoryValue(storage.checkpoints, "count", formatNumber));

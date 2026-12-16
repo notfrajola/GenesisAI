@@ -147,20 +147,27 @@ iniciam treinamento nem alteram o banco real):
 cd C:\AI\GenesisAI
 git pull origin main
 $env:PYTHONPATH = (Resolve-Path .\src).Path
-.\.venv\Scripts\python.exe -m pytest -v tests\test_episodic_memory.py tests\test_configuration.py tests\test_dashboard.py
+.\.venv\Scripts\python.exe -m pytest -v tests\test_episodic_memory.py tests\test_memory_retention.py tests\test_configuration.py tests\test_dashboard.py
 ```
 
 Para experimentar a API, reinicie o servidor local com a versão atualizada e,
 em outra janela do PowerShell, consulte os episódios persistidos:
 
 ```powershell
-Invoke-RestMethod "http://127.0.0.1:8765/api/episodic-memories?limit=20&offset=0"
+Invoke-RestMethod "http://127.0.0.1:8765/api/episodic-memories?limit=20&offset=0&include_archived=true"
 ```
 
 Na primeira inicialização com `memory.episodic_enabled: true`, mensagens e
 correções já existentes são indexadas automaticamente. A captura não treina nem
 altera pesos. O campo de configuração pode desativar a indexação de novas
 mensagens; episódios já indexados continuam consultáveis.
+
+O limite de memória ativa é `memory.active_episode_limit` (10.000 por padrão).
+Ao excedê-lo, os episódios mais antigos são arquivados sem apagar os textos.
+Restaure um item por `POST /api/episodic-memories/{id}/restore`; consulte as
+ações auditadas em `GET /api/memory-retention-events`. O limite vale para o
+índice de episódios ativos, não para o histórico bruto nem para o uso total de
+disco.
 
 Após atualizar `main` e instalar as dependências acima:
 

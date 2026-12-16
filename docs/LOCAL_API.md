@@ -29,7 +29,9 @@ Base local: `http://127.0.0.1:8765`
 | `GET` | `/api/training-events?status=pending_review` | Lista eventos de correção com proveniência, filtrados por estado. |
 | `POST` | `/api/training-events/{id}/review` | Aprova ou rejeita explicitamente um evento. Corpo: `{"decision":"approved"}` ou `{"decision":"rejected"}`. |
 | `GET` | `/api/replay-buffer?limit=100` | Inspeciona exemplos aprovados atualmente mantidos no replay buffer. |
-| `GET` | `/api/episodic-memories?limit=100&offset=0` | Lista mensagens e correções indexadas como episódios locais. |
+| `GET` | `/api/episodic-memories?limit=100&offset=0&include_archived=false` | Lista episódios ativos; `include_archived=true` inclui os arquivados. |
+| `POST` | `/api/episodic-memories/{id}/restore` | Restaura um episódio arquivado à memória ativa. |
+| `GET` | `/api/memory-retention-events?limit=100&offset=0` | Consulta auditoria de arquivamentos e restaurações. |
 | `GET` | `/` | Abre o dashboard visual local. |
 | `GET` | `/api/dashboard/summary` | Retorna métricas disponíveis e o estado dos componentes. |
 | `WS` | `/ws/dashboard` | Envia uma atualização do resumo a cada solicitação `refresh` do cliente. |
@@ -49,13 +51,20 @@ automaticamente como episódios, inclusive mensagens existentes ao iniciar a
 versão pela primeira vez. `GET /api/episodic-memories` retorna os registros mais
 recentes, com `limit` entre 1 e 500 e `offset` não negativo. O índice referencia
 os textos já armazenados em vez de duplicá-los. Essa etapa não resume, classifica,
-treina nem injeta episódios no prompt do modelo; a política de retenção será
-implementada separadamente.
+treina nem injeta episódios no prompt do modelo.
 
 A captura respeita `memory.episodic_enabled` em `config/genesis.yaml`. Quando
 desativada, novas mensagens e correções não são indexadas; episódios existentes
 continuam consultáveis. Mensagens criadas durante o período desativado não são
 indexadas retroativamente ao reativar a opção.
+
+`memory.active_episode_limit` limita episódios ativos (padrão: 10.000). Ao
+exceder o limite, os mais antigos são arquivados primeiro. Arquivar não apaga
+conteúdo: a API permite consultar itens arquivados e restaurá-los. Cada transição
+é registrada em `/api/memory-retention-events` com a versão da política, motivo,
+ator e horário. Restaurações que ultrapassem o limite arquivam outros itens
+ativos, preservando a capacidade configurada. O limite se aplica ao índice
+episódico ativo; não limita os históricos de conversa nem o uso total de disco.
 
 Ao abrir a seção Conversas pela primeira vez, o dashboard reutiliza as duas primeiras conversas existentes e cria as que faltarem, com os títulos `Chat 1` e `Chat 2`. A interface mantém os dois históricos separados.
 

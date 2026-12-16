@@ -27,6 +27,7 @@ training:
 
 memory:
   episodic_enabled: true
+  active_episode_limit: 10000
   semantic_enabled: false
   irreversible_deletion: false
 

@@ -42,6 +42,9 @@ def test_messages_and_corrections_are_persisted_as_retrievable_episodes(
                 "Resposta corrigida",
             )
         ),
+        "archived_items": 0,
+        "archived_bytes": 0,
+        "active_limit": 10_000,
     }
 
     reopened = ConversationStore(database)
@@ -120,6 +123,9 @@ def test_episodic_memory_api_paginates_and_updates_dashboard(tmp_path) -> None:
             "status": "available",
             "items": 3,
             "bytes": expected_bytes,
+            "archived_items": 0,
+            "archived_bytes": 0,
+            "active_limit": 10_000,
         }
         assert client.get("/api/status").json()["training_enabled"] is False
         assert message["content"] == "Mensagem persistida"

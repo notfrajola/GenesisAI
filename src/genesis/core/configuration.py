@@ -74,6 +74,18 @@ def load_episodic_memory_enabled(path: Path | None = None) -> bool:
     return enabled
 
 
+def load_active_episode_limit(path: Path | None = None) -> int:
+    config_path = path or DEFAULT_CONFIG_PATH
+    document = _read_configuration(config_path)
+    memory = document.get("memory")
+    if not isinstance(memory, dict):
+        raise TypeError(f"Expected a memory mapping in {config_path}.")
+    limit = memory.get("active_episode_limit")
+    if type(limit) is not int or limit < 1:
+        raise ValueError("memory.active_episode_limit must be a positive integer.")
+    return limit
+
+
 def _read_configuration(path: Path) -> dict[str, object]:
     document = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(document, dict):

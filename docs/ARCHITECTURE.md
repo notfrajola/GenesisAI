@@ -70,7 +70,7 @@ A resposta gerada pelo próprio modelo não deve ser automaticamente considerada
 
 ## 3. Persistência
 
-SQLite: conversas, mensagens, snapshots de prompt, correções explícitas, eventos de treino com IDs de origem, replay buffer persistente e limitado, e um índice episódico que referencia mensagens/correções sem duplicar o texto. Aprovação não inicia treino; a remoção do buffer por capacidade não apaga o evento de proveniência. Episódios são registrados automaticamente e consultáveis pela API local, mas ainda não são resumidos, classificados ou adicionados ao prompt. O contrato atual da API está em [LOCAL_API.md](LOCAL_API.md).
+SQLite: conversas, mensagens, snapshots de prompt, correções explícitas, eventos de treino com IDs de origem, replay buffer persistente e limitado, índice episódico que referencia mensagens/correções sem duplicar texto e trilha de auditoria de retenção. Aprovação não inicia treino; a remoção do buffer por capacidade não apaga o evento de proveniência. Episódios são registrados automaticamente, limitados por configuração e arquivados reversivelmente em ordem FIFO; ainda não são resumidos, classificados ou adicionados ao prompt. O contrato atual da API está em [LOCAL_API.md](LOCAL_API.md).
 
 Arquivos locais: pesos, estados do otimizador, checkpoints, snapshots de arquitetura e buffers de replay.
 

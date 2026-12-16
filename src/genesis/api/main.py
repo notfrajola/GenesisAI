@@ -20,12 +20,14 @@ from pydantic import BaseModel, Field, field_validator
 from genesis import __version__
 from genesis.api.conversation_store import (
     ConversationStore,
+    EpisodicMemoryStateError,
     InvalidCorrectionTarget,
     InvalidTrainingEventDecision,
 )
 from genesis.api.dashboard import build_dashboard_snapshot
 from genesis.core.configuration import (
     GenesisConfig,
+    load_active_episode_limit,
     load_episodic_memory_enabled,
     load_model_config,
     load_replay_buffer_size,
@@ -111,6 +113,17 @@ class EpisodicMemoryRecord(BaseModel):
     source_kind: Literal["message", "correction"]
     role: Literal["user", "assistant", "correction"]
     content: str
+    archived_at: str | None
+
+
+class MemoryRetentionEventRecord(BaseModel):
+    id: str
+    episodic_memory_id: str
+    action: Literal["archived", "restored"]
+    policy_version: str
+    reason: str
+    actor: Literal["retention_policy", "user"]
+    created_at: str
 
 
 class TrainingEventDecision(BaseModel):
@@ -189,6 +202,7 @@ def create_app(
             database_path or _database_path(),
             replay_buffer_capacity=load_replay_buffer_size(),
             episodic_memory_enabled=load_episodic_memory_enabled(),
+            active_episode_limit=load_active_episode_limit(),
         )
         application.state.generation_model = None
         application.state.generation_device = None
@@ -447,8 +461,40 @@ def create_app(
         store: Annotated[ConversationStore, Depends(get_store)],
         limit: Annotated[int, Query(ge=1, le=500)] = 100,
         offset: Annotated[int, Query(ge=0)] = 0,
+        include_archived: bool = False,
     ) -> list[dict[str, object]]:
-        return store.list_episodic_memories(limit=limit, offset=offset)
+        return store.list_episodic_memories(
+            limit=limit,
+            offset=offset,
+            include_archived=include_archived,
+        )
+
+    @application.post(
+        "/api/episodic-memories/{memory_id}/restore",
+        response_model=EpisodicMemoryRecord,
+    )
+    async def restore_episodic_memory(
+        memory_id: str,
+        store: Annotated[ConversationStore, Depends(get_store)],
+    ) -> dict[str, object]:
+        try:
+            memory = store.restore_episodic_memory(memory_id)
+        except EpisodicMemoryStateError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+        if memory is None:
+            raise HTTPException(status_code=404, detail="Memória episódica não encontrada.")
+        return memory
+
+    @application.get(
+        "/api/memory-retention-events",
+        response_model=list[MemoryRetentionEventRecord],
+    )
+    async def list_memory_retention_events(
+        store: Annotated[ConversationStore, Depends(get_store)],
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> list[dict[str, object]]:
+        return store.list_memory_retention_events(limit=limit, offset=offset)
 
     return application
 

@@ -31,7 +31,7 @@
 
 ## Fase 4: Memória e Moral
 - [x] Memória episódica.
-- [ ] Política de retenção auditável.
+- [x] Política de retenção auditável.
 - [ ] Modelo Moral independente.
 - [ ] Consolidação e arquivamento reversível.
 
