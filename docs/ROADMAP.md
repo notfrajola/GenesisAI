@@ -10,7 +10,7 @@
 ## Fase 1: Núcleo mínimo
 - [x] Implementar configuração validada.
 - [ ] Implementar modelo byte-level inicializado aleatoriamente.
-- [ ] Testar contagem real de parâmetros.
+- [x] Testar contagem real de parâmetros.
 - [x] Criar checkpoint e restauração.
 - [ ] Criar testes de determinismo e shape.
 

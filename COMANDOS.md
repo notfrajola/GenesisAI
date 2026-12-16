@@ -32,6 +32,17 @@ if ($gpu -notmatch 'RTX 4080') { throw "Esperada RTX 4080; detectado: $gpu" }
 
 Se o comando não reconhecer uma RTX 4080, pare e resolva o ambiente CUDA antes de treinar. O script não deve ser executado em CPU nem em outra GPU para esta validação.
 
+## Validar núcleo, CUDA e checkpoint
+
+Após atualizar para o commit que inclui `scripts/validate_rtx4080.py`, rode:
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path .\src).Path
+.\.venv\Scripts\python.exe .\scripts\validate_rtx4080.py
+```
+
+O comando exige uma RTX 4080, não troca silenciosamente para CPU, confirma a contagem real de parâmetros dentro de 5% do alvo configurado e testa inferência determinística e round-trip de checkpoint sem treinar. O checkpoint temporário é removido ao terminar.
+
 ## Rodar testes e experimento
 
 ```powershell

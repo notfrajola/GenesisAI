@@ -78,6 +78,8 @@ Cada checkpoint deve registrar versão do código, configuração, seed, arquite
 
 O formato genérico atual salva configuração da arquitetura, pesos, seed, data e versão do PyTorch; o estado do otimizador é incluído quando fornecido. O carregamento usa `weights_only`, valida formato e arquitetura, e não sobrescreve checkpoints existentes.
 
+O script `scripts/validate_rtx4080.py` verifica a configuração, a contagem de parâmetros, a inferência determinística e a restauração do checkpoint na GPU de referência, sem executar treinamento.
+
 ## 4. Segurança de execução
 
 O modelo e Moral não recebem ferramentas de shell, execução arbitrária, acesso direto à rede ou permissão de apagar arquivos. O backend expõe somente operações explicitamente permitidas. O processo deve escutar em `127.0.0.1`, não em todas as interfaces.
