@@ -11,7 +11,7 @@
 - [x] Implementar configuração validada.
 - [ ] Implementar modelo byte-level inicializado aleatoriamente.
 - [ ] Testar contagem real de parâmetros.
-- [ ] Criar checkpoint e restauração.
+- [x] Criar checkpoint e restauração.
 - [ ] Criar testes de determinismo e shape.
 
 ## Fase 2: Conversas e observabilidade
