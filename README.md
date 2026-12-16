@@ -1,0 +1,93 @@
+# GenesisAI
+
+GenesisAI é um experimento local de aprendizado neural contínuo, iniciado com pesos aleatórios e sem corpus linguístico, modelo pré-treinado ou acesso a serviços externos.
+
+> Estado atual: fundação documental e esqueleto inicial. O modelo neural, o aprendizado contínuo, Moral, a memória consolidada e a evolução estrutural ainda serão implementados e validados.
+
+## Princípios do projeto
+
+- **Sem pré-treinamento:** os pesos do Genesis começam aleatórios.
+- **Sem corpus inicial:** não há dados linguísticos fornecidos ao modelo.
+- **Local-first:** inferência, treinamento, memória e interface executam na máquina do usuário.
+- **Uma identidade:** todos os chats compartilham o mesmo núcleo e as memórias globais; cada chat mantém contexto de trabalho próprio.
+- **Aprendizado supervisionado por evidência:** mensagens do usuário não são automaticamente tratadas como respostas corretas. Correções e avaliações explícitas serão sinais de treinamento.
+- **Evolução controlada:** alterações na arquitetura exigem checkpoint, avaliação comparativa e possibilidade de rollback.
+- **Segurança:** o modelo não recebe permissão para executar comandos, acessar a rede, alterar o código-fonte ou apagar checkpoints.
+
+## Hardware de referência
+
+- NVIDIA RTX 4080 desktop, 16 GB VRAM
+- 32 GB RAM DDR4
+- Windows
+
+## Arquitetura inicial
+
+- Backend: Python + PyTorch
+- API local: FastAPI
+- Atualizações em tempo real: WebSocket
+- Frontend: aplicação web local
+- Persistência: SQLite para metadados e eventos; arquivos locais para checkpoints e dados maiores
+
+O navegador é somente a interface. O backend Python executa o modelo e acessa a GPU.
+
+## Preparação do ambiente
+
+Recomendação: Python 3.11 em ambiente virtual.
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -e ".[dev]"
+```
+
+Instale PyTorch seguindo o seletor oficial para Windows, pip e a versão CUDA compatível com o driver instalado:
+https://pytorch.org/get-started/locally/
+
+Depois, valide:
+
+```powershell
+python -c "import torch; print('torch:', torch.__version__); print('cuda:', torch.cuda.is_available()); print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CUDA indisponível')"
+```
+
+## Executar a API inicial
+
+```powershell
+uvicorn genesis.api.main:app --host 127.0.0.1 --port 8765 --reload
+```
+
+Abra `http://127.0.0.1:8765/health`.
+
+## Estrutura
+
+```text
+GenesisAI/
+├── config/
+│   └── genesis.yaml
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── LEARNING_PROTOCOL.md
+│   ├── SECURITY.md
+│   └── ROADMAP.md
+├── src/
+│   └── genesis/
+│       ├── api/
+│       ├── core/
+│       ├── memory/
+│       ├── moral/
+│       ├── personality/
+│       └── telemetry/
+├── tests/
+├── .gitignore
+└── pyproject.toml
+```
+
+## Limites científicos importantes
+
+Uma rede pequena iniciada do zero não se torna fluente em português apenas por conversar algumas vezes. Com interações limitadas, o resultado inicial esperado é aprendizado restrito de padrões e associações. O projeto deve medir competência em tarefas controladas, sem confundir crescimento de parâmetros com inteligência, idade ou compreensão.
+
+A quantidade de parâmetros não é uma medida de idade. O painel poderá exibir uma idade simbólica baseada em marcos observáveis, separada das métricas estruturais.
+
+## Privacidade e isolamento
+
+O objetivo é operar sem internet. O isolamento efetivo deverá ser aplicado no sistema operacional e na configuração de rede, não apenas no código. Para o modo offline estrito, desconecte fisicamente a rede ou desative os adaptadores e mantenha regras de firewall de bloqueio de saída. Não habilite atualizações ou downloads automáticos durante a operação.

@@ -1,0 +1,46 @@
+project:
+  name: Genesis
+  environment: local
+  strict_offline_mode: true
+
+model:
+  family: byte_level_decoder
+  initial_target_parameters: 5000000
+  initialization: random
+  pretrained_weights: false
+  external_corpus: false
+  vocabulary_size: 256
+  context_length: 512
+  layers: 4
+  d_model: 256
+  n_heads: 4
+  dtype: float32
+
+training:
+  enabled: false
+  online_updates: false
+  require_explicit_feedback: true
+  replay_buffer_size: 10000
+  checkpoint_before_update: true
+  rollback_on_regression: true
+
+memory:
+  episodic_enabled: true
+  semantic_enabled: false
+  irreversible_deletion: false
+
+moral:
+  enabled: false
+  independent_model: true
+  can_delete_memories: false
+
+personality:
+  enabled: false
+  preference_scale_min: 1
+  preference_scale_max: 4
+  high_inertia: true
+
+server:
+  host: 127.0.0.1
+  port: 8765
+  allow_external_connections: false

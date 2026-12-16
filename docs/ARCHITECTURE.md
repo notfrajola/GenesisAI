@@ -1,0 +1,79 @@
+# Arquitetura técnica
+
+## 1. Componentes
+
+### Genesis Core
+Modelo neural causal inicializado aleatoriamente. A proposta inicial é um Transformer decoder pequeno, em nível de byte, com aproximadamente 5 milhões de parâmetros. Essa configuração é um ponto de partida experimental, não uma arquitetura comprovadamente ótima.
+
+A representação de bytes (0 a 255) é uma codificação técnica fixa, não um vocabulário semântico pré-aprendido. O modelo não recebe embeddings ou pesos linguísticos pré-treinados.
+
+### Conversation Manager
+Mantém múltiplas conversas com históricos e janelas de contexto separados. Todas as conversas apontam para a mesma identidade neural. Treinamentos compartilhados devem passar por uma fila serial para evitar atualizações concorrentes do otimizador.
+
+### Memory System
+Separar explicitamente:
+- Memória de trabalho: contexto temporário de uma conversa.
+- Memória episódica: registro de interações e eventos.
+- Memória semântica: associações consolidadas e recuperáveis.
+- Memória neural: informação distribuída nos pesos.
+- Checkpoints: snapshots recuperáveis do modelo e do estado do otimizador.
+
+### Moral
+Segundo modelo avaliador, independente do Genesis Core. No início não possui semântica para reconhecer conceitos como trauma, amizade ou relevância. Suas decisões iniciais serão experimentais e estocásticas, com critérios aprendidos gradualmente por feedback e evidências.
+
+Moral e Genesis podem contribuir para uma pontuação de retenção. Qualquer fórmula inicial deverá ser configurável, versionada e avaliada, não tratada como verdade universal.
+
+Moral não pode apagar definitivamente memórias. Suas ações permitidas são sugerir prioridade, retenção, compressão ou arquivamento. A exclusão definitiva exige política explícita e mecanismo de recuperação.
+
+### Personality Engine
+Mantém preferências separadas de competência factual. Preferências iniciais podem ser sorteadas em escala de 1 a 4 para tópicos ainda não encontrados, com seed persistida, registro de origem e alta inércia. Uma preferência não pode bloquear a análise de fatos ou a execução de tarefas.
+
+### Evolution Engine
+Propõe mudanças estruturais isoladas. Cada proposta deve:
+1. Criar checkpoint.
+2. Registrar hipótese e justificativa mensurável.
+3. Criar variante experimental.
+4. Avaliar em conjunto de validação interno e versionado.
+5. Comparar com baseline.
+6. Aceitar ou reverter.
+7. Registrar alteração na timeline.
+
+A evolução não deve modificar o código-fonte, permissões do sistema, firewall ou mecanismos de segurança.
+
+### Dashboard
+Exibir, no mínimo:
+- Parâmetros totais e delta por evento/mensagem.
+- Camadas, unidades, conexões e versão da arquitetura.
+- Passos de otimização, loss de treino e validação.
+- Uso de GPU, VRAM e RAM.
+- Tamanho dos pesos e checkpoints em disco.
+- Memória episódica, semântica e de trabalho em unidades e bytes.
+- Quantidade de conversas, memórias e decisões de Moral.
+- Preferências, histórico de mudanças e timeline.
+
+Não somar VRAM, RAM e armazenamento em uma única métrica de “memória”.
+
+## 2. Fluxo de dados
+
+1. Usuário envia mensagem para uma conversa.
+2. Conversation Manager carrega contexto local daquela conversa.
+3. Genesis gera uma saída.
+4. Interação, resposta e feedback explícito são registrados como evento.
+5. O pipeline de aprendizado decide se há sinal de treinamento suficiente.
+6. A fila de treinamento aplica uma atualização controlada.
+7. Moral e Genesis podem avaliar a experiência para propor política de memória.
+8. Dashboard recebe eventos de telemetria por WebSocket.
+
+A resposta gerada pelo próprio modelo não deve ser automaticamente considerada um alvo correto de treinamento.
+
+## 3. Persistência
+
+SQLite: conversas, mensagens, feedback, eventos, decisões e metadados.
+
+Arquivos locais: pesos, estados do otimizador, checkpoints, snapshots de arquitetura e buffers de replay.
+
+Cada checkpoint deve registrar versão do código, configuração, seed, arquitetura, quantidade de parâmetros, estado do otimizador e identificador do conjunto de validação.
+
+## 4. Segurança de execução
+
+O modelo e Moral não recebem ferramentas de shell, execução arbitrária, acesso direto à rede ou permissão de apagar arquivos. O backend expõe somente operações explicitamente permitidas. O processo deve escutar em `127.0.0.1`, não em todas as interfaces.
