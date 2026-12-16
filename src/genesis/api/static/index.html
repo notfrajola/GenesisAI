@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b1017">
+    <title>Genesis — Dashboard</title>
+    <link rel="stylesheet" href="/static/styles.css">
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <a class="brand" href="#" data-open-view="overview" aria-label="Genesis, visão geral">
+          <span class="brand-mark" aria-hidden="true">⌬</span>
+          <span><strong>GENESIS</strong><small>LOCAL INTELLIGENCE</small></span>
+        </a>
+        <div class="nav-caption">WORKSPACE</div>
+        <nav class="main-nav" aria-label="Navegação do dashboard">
+          <button class="nav-item active" data-view="overview"><span>◈</span>Visão geral</button>
+          <button class="nav-item" data-view="conversations"><span>◉</span>Conversas</button>
+          <button class="nav-item" data-view="architecture"><span>⌘</span>Arquitetura</button>
+          <button class="nav-item" data-view="learning"><span>⌁</span>Aprendizado</button>
+          <button class="nav-item" data-view="memory"><span>▤</span>Memória</button>
+          <button class="nav-item" data-view="activity"><span>◷</span>Atividade</button>
+          <button class="nav-item" data-view="evolution"><span>✳</span>Evolução</button>
+        </nav>
+        <div class="sidebar-spacer"></div>
+        <div class="system-card">
+          <div class="system-card-heading"><i class="status-dot" id="connection-dot"></i><span id="connection-label">Conectando</span></div>
+          <p>Genesis executa localmente neste computador.</p>
+          <div class="system-meta"><span>API</span><strong id="api-version">—</strong></div>
+        </div>
+        <div class="sidebar-footer"><span>▣</span> Ambiente local · sem acesso remoto</div>
+      </aside>
+
+      <main class="main-content">
+        <header class="topbar">
+          <div class="breadcrumb"><span>Genesis</span><span>/</span><strong id="current-section">Visão geral</strong></div>
+          <div class="topbar-actions">
+            <span class="live-indicator"><i></i> TELEMETRIA <b id="live-status">AO VIVO</b></span>
+            <button class="icon-button" id="refresh-button" aria-label="Atualizar dados" title="Atualizar dados">↻</button>
+            <div class="avatar" aria-label="Genesis">G</div>
+          </div>
+        </header>
+
+        <div class="content-wrap">
+          <section class="view" id="view-conversations">
+            <div class="page-heading compact">
+              <div>
+                <div class="eyebrow"><i></i> CONVERSAS LOCAIS</div>
+                <h1>Chats<span>.</span></h1>
+                <p>Dois históricos separados, prontos para compartilhar o mesmo núcleo quando a geração estiver conectada.</p>
+              </div>
+            </div>
+            <div class="notice chat-generation-notice">
+              <b>i</b>
+              <p><strong>Geração desativada.</strong> As mensagens são salvas localmente, mas o modelo ainda não produz respostas de chat. Nenhuma resposta ou treinamento é simulado.</p>
+            </div>
+            <div class="chat-grid">
+              <article class="panel chat-panel" aria-labelledby="chat-title-0">
+                <div class="chat-heading">
+                  <div><div class="eyebrow">CONTEXTO ISOLADO 01</div><h2 id="chat-title-0">Chat 1</h2></div>
+                  <span class="chat-count" id="chat-count-0">0 mensagens</span>
+                </div>
+                <div class="chat-log" id="chat-log-0" role="log" aria-live="polite" aria-label="Histórico do Chat 1"></div>
+                <div class="chat-status" id="chat-status-0" role="status" aria-live="polite"></div>
+                <form class="chat-composer" id="chat-form-0">
+                  <label class="sr-only" for="chat-input-0">Mensagem para o Chat 1</label>
+                  <textarea id="chat-input-0" name="content" rows="3" maxlength="16000" placeholder="Escreva uma mensagem..." required></textarea>
+                  <div class="composer-footer"><span>Histórico local · sem resposta gerada</span><button class="send-button" type="submit" disabled>Salvar mensagem <span>↑</span></button></div>
+                </form>
+              </article>
+              <article class="panel chat-panel" aria-labelledby="chat-title-1">
+                <div class="chat-heading">
+                  <div><div class="eyebrow">CONTEXTO ISOLADO 02</div><h2 id="chat-title-1">Chat 2</h2></div>
+                  <span class="chat-count" id="chat-count-1">0 mensagens</span>
+                </div>
+                <div class="chat-log" id="chat-log-1" role="log" aria-live="polite" aria-label="Histórico do Chat 2"></div>
+                <div class="chat-status" id="chat-status-1" role="status" aria-live="polite"></div>
+                <form class="chat-composer" id="chat-form-1">
+                  <label class="sr-only" for="chat-input-1">Mensagem para o Chat 2</label>
+                  <textarea id="chat-input-1" name="content" rows="3" maxlength="16000" placeholder="Escreva uma mensagem..." required></textarea>
+                  <div class="composer-footer"><span>Histórico local · sem resposta gerada</span><button class="send-button" type="submit" disabled>Salvar mensagem <span>↑</span></button></div>
+                </form>
+              </article>
+            </div>
+          </section>
+
+          <section class="view active" id="view-overview">
+            <div class="page-heading">
+              <div><div class="eyebrow"><i></i> PAINEL DE CONTROLE</div><h1>Visão geral<span>.</span></h1><p>Estado do núcleo, recursos e atividade do Genesis em um só lugar.</p></div>
+              <div class="heading-state"><span class="status-pill"><i></i><b id="core-state">NÚCLEO AGUARDANDO</b></span><small>Atualizado <b id="updated-at">—</b></small></div>
+            </div>
+
+            <div class="metric-grid">
+              <article class="metric-card accent-card"><div class="metric-top"><span>PARÂMETROS</span><b>⌘</b></div><div class="metric-value" id="metric-parameters">—</div><div class="metric-foot">Meta inicial <strong>5,0 M</strong><span>· delta indisponível</span></div></article>
+              <article class="metric-card"><div class="metric-top"><span>PASSOS DE OTIMIZAÇÃO</span><b>⌁</b></div><div class="metric-value" id="metric-steps">—</div><div class="metric-foot"><em>TREINO NÃO INICIADO</em></div><div class="sparkline"></div></article>
+              <article class="metric-card"><div class="metric-top"><span>CONVERSAS</span><b>◷</b></div><div class="metric-value" id="metric-conversations">—</div><div class="metric-foot">Persistidas localmente</div></article>
+              <article class="metric-card"><div class="metric-top"><span>VRAM</span><b>▧</b></div><div class="metric-value"><span id="metric-vram">—</span><small id="metric-vram-total"></small></div><div class="metric-foot" id="gpu-name">GPU aguardando disponibilidade</div><div class="meter"><i id="vram-meter"></i></div></article>
+            </div>
+
+            <div class="content-grid overview-grid">
+              <article class="panel architecture-panel">
+                <div class="panel-heading"><div><div class="eyebrow">MODELO</div><h2>Arquitetura neural</h2></div><button class="text-button" data-open-view="architecture">DETALHES <span>↗</span></button></div>
+                <div class="architecture-visual" aria-label="Representação da arquitetura prevista, ainda não inicializada">
+                  <div class="arch-node"><small>01</small><strong>BYTE</strong><span>256 IDs</span></div><div class="arch-link"><i></i><i></i><i></i></div>
+                  <div class="arch-node"><small>02</small><strong>DECODER</strong><span id="arch-layers">— camadas</span></div><div class="arch-link"><i></i><i></i><i></i></div>
+                  <div class="arch-node output-node"><small>03</small><strong>SAÍDA</strong><span>próximo byte</span></div>
+                </div>
+                <div class="architecture-facts"><div><small>STATUS</small><strong id="architecture-status">Não inicializado</strong></div><div><small>VERSÃO</small><strong id="architecture-version">—</strong></div><div><small>UNIDADES / CONEXÕES</small><strong id="architecture-shape">—</strong></div></div>
+              </article>
+              <article class="panel resources-panel">
+                <div class="panel-heading"><div><div class="eyebrow">SISTEMA</div><h2>Recursos da máquina</h2></div><span class="panel-live"><i></i> LOCAL</span></div>
+                <div class="resource-row"><b class="resource-symbol ram">R</b><div class="resource-info"><div><strong>Memória RAM</strong><span id="ram-percent">—</span></div><div class="resource-bar"><i id="ram-meter"></i></div><small id="ram-detail">Consultando memória do sistema</small></div></div>
+                <div class="resource-row"><b class="resource-symbol gpu">G</b><div class="resource-info"><div><strong>Memória VRAM</strong><span id="vram-percent">—</span></div><div class="resource-bar gpu-bar"><i id="vram-meter-secondary"></i></div><small id="gpu-utilization">Utilização de GPU indisponível</small></div></div>
+                <div class="resource-foot">RAM, VRAM e armazenamento são exibidos separadamente.</div>
+              </article>
+              <article class="panel training-panel">
+                <div class="panel-heading"><div><div class="eyebrow">APRENDIZADO</div><h2>Loss de treino & validação</h2></div><span class="chart-label">HISTÓRICO</span></div>
+                <div class="chart-area"><span class="axis-label top">alto</span><span class="axis-label bottom">baixo</span><div class="chart-empty"><b>⌁</b><strong>Nenhum evento de treino</strong><span>Os dados aparecerão após a primeira avaliação.</span></div><div class="chart-axis"><span>INÍCIO</span><span>AGORA</span></div></div>
+                <div class="chart-legend"><span><i></i> Treino <b id="training-loss">—</b></span><span><i></i> Validação <b id="validation-loss">—</b></span></div>
+              </article>
+              <article class="panel activity-panel">
+                <div class="panel-heading"><div><div class="eyebrow">LINHA DO TEMPO</div><h2>Atividade recente</h2></div><button class="text-button" data-open-view="activity">VER TUDO <span>↗</span></button></div>
+                <div class="empty-activity" id="overview-empty"><b>◷</b><div><strong>Ainda sem eventos</strong><p>A atividade do núcleo e do sistema será registrada aqui.</p></div></div><div id="timeline-list"></div>
+              </article>
+            </div>
+            <div class="bottom-strip"><b>▣</b><span><strong>Execução local protegida</strong><small>A API está vinculada ao computador. Acesso remoto não está ativado.</small></span><em id="footer-version">GENESIS —</em></div>
+          </section>
+
+          <section class="view" id="view-architecture">
+            <div class="page-heading compact"><div><div class="eyebrow"><i></i> NÚCLEO</div><h1>Arquitetura<span>.</span></h1><p>Estrutura, parâmetros e evolução da rede neural.</p></div></div>
+            <div class="detail-grid"><article class="panel detail-hero"><div class="eyebrow">ESTADO ATUAL</div><h2 id="detail-core-state">Núcleo não inicializado</h2><p>O backend ainda não carregou uma instância do modelo. As métricas dos pesos ficam indisponíveis até o núcleo ser conectado.</p><span class="detail-status">● AGUARDANDO INICIALIZAÇÃO</span></article><article class="panel detail-stat"><small>PARÂMETROS ATIVOS</small><strong id="detail-parameters">—</strong><span>Não há modelo carregado</span></article><article class="panel detail-stat"><small>META DE PARÂMETROS</small><strong>5,0 M</strong><span>Estimativa inicial do projeto</span></article><article class="panel detail-stat"><small>VERSÃO DA ARQUITETURA</small><strong id="detail-version">—</strong><span>Sem snapshot ativo</span></article></div>
+            <article class="panel table-panel"><div class="panel-heading"><div><div class="eyebrow">ESTRUTURA</div><h2>Configuração da rede</h2></div></div><div class="data-table"><div class="table-head"><span>COMPONENTE</span><span>VALOR</span><span>STATUS</span></div><div class="table-row"><span>Família</span><strong>Decoder byte-level</strong><em>Prevista</em></div><div class="table-row"><span>Camadas</span><strong id="detail-layers">—</strong><em>Não carregado</em></div><div class="table-row"><span>Unidades</span><strong id="detail-units">—</strong><em>Não carregado</em></div><div class="table-row"><span>Conexões</span><strong id="detail-connections">—</strong><em>Não carregado</em></div><div class="table-row"><span>Delta por evento</span><strong>—</strong><em>Sem eventos</em></div></div></article>
+          </section>
+
+          <section class="view" id="view-learning">
+            <div class="page-heading compact"><div><div class="eyebrow"><i></i> TREINAMENTO</div><h1>Aprendizado<span>.</span></h1><p>Passos de otimização, avaliação e histórico das métricas.</p></div></div>
+            <div class="metric-grid learning-metrics"><article class="metric-card"><div class="metric-top"><span>ESTADO</span></div><div class="metric-value text-value" id="learning-state">Não iniciado</div><div class="metric-foot">Treinamento habilitado: não</div></article><article class="metric-card"><div class="metric-top"><span>PASSOS</span></div><div class="metric-value" id="learning-steps">—</div><div class="metric-foot">Sem otimizador ativo</div></article><article class="metric-card"><div class="metric-top"><span>LOSS DE TREINO</span></div><div class="metric-value" id="learning-train-loss">—</div><div class="metric-foot">Sem eventos registrados</div></article><article class="metric-card"><div class="metric-top"><span>LOSS DE VALIDAÇÃO</span></div><div class="metric-value" id="learning-validation-loss">—</div><div class="metric-foot">Sem conjunto avaliado</div></article></div>
+            <article class="panel large-empty"><b>⌁</b><h2>Aguardando primeiro ciclo de aprendizado</h2><p>O painel exibirá métricas reais quando o pipeline de treinamento e avaliação estiver conectado.</p></article>
+          </section>
+
+          <section class="view" id="view-memory">
+            <div class="page-heading compact"><div><div class="eyebrow"><i></i> PERSISTÊNCIA</div><h1>Memória<span>.</span></h1><p>Memória de trabalho, episódica, semântica e checkpoints.</p></div></div>
+            <div class="memory-grid">
+              <article class="panel memory-card"><div class="memory-head"><b>◌</b><em>PLANEJADA</em></div><h2>Memória de trabalho</h2><p>Contexto temporário associado a cada conversa.</p><div class="memory-stats"><span>UNIDADES<strong id="working-items">—</strong></span><span>TAMANHO<strong id="working-bytes">—</strong></span></div></article>
+              <article class="panel memory-card"><div class="memory-head"><b>▤</b><em>PLANEJADA</em></div><h2>Memória episódica</h2><p>Registro local de interações e eventos.</p><div class="memory-stats"><span>EVENTOS<strong id="episodic-items">—</strong></span><span>TAMANHO<strong id="episodic-bytes">—</strong></span></div></article>
+              <article class="panel memory-card disabled"><div class="memory-head"><b>◇</b><em>DESATIVADA</em></div><h2>Memória semântica</h2><p>Associações consolidadas e recuperáveis.</p><div class="memory-stats"><span>UNIDADES<strong id="semantic-items">—</strong></span><span>TAMANHO<strong id="semantic-bytes">—</strong></span></div></article>
+              <article class="panel memory-card"><div class="memory-head"><b>▧</b><em>NÃO CONFIGURADO</em></div><h2>Checkpoints</h2><p>Snapshots recuperáveis de pesos e estado de treino.</p><div class="memory-stats"><span>ARQUIVOS<strong id="checkpoint-count">—</strong></span><span>DISCO<strong id="checkpoint-bytes">—</strong></span></div></article>
+            </div>
+            <div class="notice"><b>i</b><p><strong>Métricas separadas.</strong> RAM, VRAM e armazenamento em disco não são somados em uma única medida de memória.</p></div>
+          </section>
+
+          <section class="view" id="view-activity">
+            <div class="page-heading compact"><div><div class="eyebrow"><i></i> EVENTOS</div><h1>Atividade<span>.</span></h1><p>Conversas, decisões de Moral e eventos locais.</p></div></div>
+            <div class="metric-grid activity-metrics"><article class="metric-card"><div class="metric-top"><span>CONVERSAS</span></div><div class="metric-value" id="activity-conversations">—</div><div class="metric-foot">Históricos persistidos localmente</div></article><article class="metric-card"><div class="metric-top"><span>DECISÕES DE MORAL</span></div><div class="metric-value" id="activity-moral">—</div><div class="metric-foot">Módulo Moral desativado</div></article><article class="metric-card"><div class="metric-top"><span>EVENTOS NA TIMELINE</span></div><div class="metric-value" id="activity-events">0</div><div class="metric-foot">Atividade disponível do armazenamento</div></article></div>
+            <article class="panel table-panel"><div class="panel-heading"><div><div class="eyebrow">REGISTRO</div><h2>Timeline do Genesis</h2></div></div><div class="full-timeline" id="full-timeline"><div class="empty-activity" id="activity-empty"><b>◷</b><div><strong>Ainda sem eventos</strong><p>Conversas recentes serão exibidas aqui.</p></div></div></div></article>
+          </section>
+
+          <section class="view" id="view-evolution">
+            <div class="page-heading compact"><div><div class="eyebrow"><i></i> ADAPTAÇÃO CONTROLADA</div><h1>Evolução<span>.</span></h1><p>Preferências, alterações estruturais e trilha de auditoria.</p></div></div>
+            <div class="content-grid evolution-grid"><article class="panel"><div class="panel-heading"><div><div class="eyebrow">PERSONALIDADE</div><h2>Preferências</h2></div><em>DESATIVADA</em></div><div class="empty-activity"><b>✳</b><div><strong id="preferences-count">— preferências</strong><p>O registro de preferências ainda não está conectado.</p></div></div></article><article class="panel"><div class="panel-heading"><div><div class="eyebrow">ARQUITETURA</div><h2>Histórico de mudanças</h2></div><em>SEM ALTERAÇÕES</em></div><div class="empty-activity"><b>⌘</b><div><strong>Nenhuma variante avaliada</strong><p>Alterações futuras devem ter checkpoint, avaliação e rollback.</p></div></div></article></div>
+            <div class="notice"><b>↗</b><p><strong>Evolução controlada.</strong> Mudanças estruturais só devem ser aceitas após comparação mensurável com baseline e possibilidade de reversão.</p></div>
+          </section>
+        </div>
+      </main>
+    </div>
+    <script src="/static/app.js" defer></script>
+  </body>
+</html>

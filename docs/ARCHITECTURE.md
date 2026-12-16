@@ -8,7 +8,7 @@ Modelo neural causal inicializado aleatoriamente. A proposta inicial é um Trans
 A representação de bytes (0 a 255) é uma codificação técnica fixa, não um vocabulário semântico pré-aprendido. O modelo não recebe embeddings ou pesos linguísticos pré-treinados.
 
 ### Conversation Manager
-Mantém múltiplas conversas com históricos e janelas de contexto separados. Todas as conversas apontam para a mesma identidade neural. Treinamentos compartilhados devem passar por uma fila serial para evitar atualizações concorrentes do otimizador.
+The current local API persists multiple conversations and isolated message histories in SQLite. All conversations are intended to share one Genesis identity, but the model is not yet connected to response generation. User messages are stored and the API explicitly reports generation as disabled instead of returning a fabricated answer. See [LOCAL_API.md](LOCAL_API.md) for the HTTP contract.
 
 ### Memory System
 Separar explicitamente:
@@ -68,7 +68,7 @@ A resposta gerada pelo próprio modelo não deve ser automaticamente considerada
 
 ## 3. Persistência
 
-SQLite: conversas, mensagens, feedback, eventos, decisões e metadados.
+SQLite: conversas, mensagens, correções explícitas e metadados. Corrections are recorded as reviewable events and do not automatically train the model. The current conversation API schema is documented in [LOCAL_API.md](LOCAL_API.md).
 
 Arquivos locais: pesos, estados do otimizador, checkpoints, snapshots de arquitetura e buffers de replay.
 

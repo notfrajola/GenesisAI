@@ -2,7 +2,7 @@
 
 GenesisAI é um experimento local de aprendizado neural contínuo, iniciado com pesos aleatórios e sem corpus linguístico, modelo pré-treinado ou acesso a serviços externos.
 
-> Estado atual: fundação documental e esqueleto inicial. O modelo neural, o aprendizado contínuo, Moral, a memória consolidada e a evolução estrutural ainda serão implementados e validados.
+> Estado atual: o núcleo byte-level, o treino experimental e a associação azul/verde passaram por testes controlados. A API local já persiste conversas e correções explícitas, mas geração de chat e treinamento automático continuam desabilitados. Moral, memória consolidada e evolução estrutural ainda não foram implementados.
 
 ## Princípios do projeto
 
@@ -59,13 +59,13 @@ Depois, valide:
 python -c "import torch; print('torch:', torch.__version__); print('cuda:', torch.cuda.is_available()); print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CUDA indisponível')"
 ```
 
-## Executar a API inicial
+## Executar a API local
 
 ```powershell
-uvicorn genesis.api.main:app --host 127.0.0.1 --port 8765 --reload
+.\.venv\Scripts\python.exe -m uvicorn genesis.api.main:app --host 127.0.0.1 --port 8765
 ```
 
-Abra `http://127.0.0.1:8765/health`.
+Abra `http://127.0.0.1:8765/` para acessar o dashboard, `/health` para verificar o serviço ou `/docs` para consultar o contrato OpenAPI. A API salva os históricos em `data/genesis.sqlite3`, não gera respostas automaticamente e registra correções sem treinar os pesos. O painel atualiza telemetria disponível via WebSocket; campos de componentes ainda não conectados permanecem indisponíveis em vez de mostrar valores simulados. Consulte [docs/LOCAL_API.md](docs/LOCAL_API.md).
 
 ## Estrutura
 
@@ -76,6 +76,7 @@ GenesisAI/
 ├── docs/
 │   ├── ARCHITECTURE.md
 │   ├── LEARNING_PROTOCOL.md
+│   ├── LOCAL_API.md
 │   ├── SECURITY.md
 │   └── ROADMAP.md
 ├── src/

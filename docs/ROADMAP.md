@@ -15,15 +15,15 @@
 - [ ] Criar testes de determinismo e shape.
 
 ## Fase 2: Conversas e observabilidade
-- [ ] API local.
-- [ ] Persistência de conversas.
-- [ ] Contextos separados e identidade compartilhada.
-- [ ] Dashboard inicial e WebSocket.
-- [ ] Métricas de GPU/RAM/VRAM.
+- [x] API local para conversas e dashboard (geração de chat ainda desativada).
+- [x] Persistência SQLite de conversas, mensagens e correções explícitas.
+- [x] Dois históricos separados na interface; conexão dos contextos ao mesmo núcleo pendente.
+- [x] Dashboard inicial e WebSocket (telemetria de fundação; integração dos componentes pendente).
+- [x] Métricas de RAM e VRAM; utilização GPU depende de PyNVML.
 
 ## Fase 3: Aprendizado
 - [ ] Eventos com proveniência.
-- [ ] Feedback explícito.
+- [x] Captura de correções explícitas (registradas para revisão; não treinam o modelo).
 - [ ] Replay buffer.
 - [ ] Treino incremental controlado.
 - [ ] Avaliação de regressão e rollback.

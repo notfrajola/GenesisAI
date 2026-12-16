@@ -53,3 +53,15 @@ O nome do checkpoint inclui data e hora para evitar sobrescrever experimentos an
 - A verificação recarrega os pesos em outro processo, sem novo treino.
 
 Guarde a saída completa dos comandos e compartilhe-a para registrar o resultado. Se qualquer etapa falhar, não trate o experimento como validado; envie a mensagem de erro e a saída do comando de hardware.
+
+## Testar a API local de conversas
+
+Após atualizar `main` e instalar as dependências acima:
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path .\src).Path
+.\.venv\Scripts\python.exe -m pytest -v
+.\.venv\Scripts\python.exe -m uvicorn genesis.api.main:app --host 127.0.0.1 --port 8765
+```
+
+Mantenha o servidor rodando em uma janela do PowerShell. Em outra, abra `http://127.0.0.1:8765/` para o dashboard ou `/docs` para consultar o contrato da API. As mensagens são salvas em `data\genesis.sqlite3`. Nesta etapa, enviar uma mensagem persiste o texto e informa que a geração está desativada; nenhuma resposta ou treino é simulado. Veja o contrato em [docs/LOCAL_API.md](docs/LOCAL_API.md).
