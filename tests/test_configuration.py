@@ -5,6 +5,7 @@ from genesis.core.configuration import (
     load_active_episode_limit,
     load_entity_extractor_settings,
     load_episodic_memory_enabled,
+    load_evolution_settings,
     load_model_config,
     load_moral_enabled,
     load_personality_classifier_settings,
@@ -267,3 +268,29 @@ def test_entity_extractor_requires_validation_and_cannot_write(tmp_path) -> None
     )
     with pytest.raises(ValueError, match="must not write"):
         load_entity_extractor_settings(config_path)
+
+
+def test_evolution_requires_validation_and_cannot_modify_source(tmp_path) -> None:
+    config_path = tmp_path / "evolution.yaml"
+    config_path.write_text(
+        "evolution:\n"
+        "  enabled: false\n"
+        "  require_baseline_checkpoint: true\n"
+        "  require_comparative_validation: true\n"
+        "  can_modify_source: false\n",
+        encoding="utf-8",
+    )
+    settings = load_evolution_settings(config_path)
+    assert settings.enabled is False
+    assert settings.require_baseline_checkpoint is True
+
+    config_path.write_text(
+        "evolution:\n"
+        "  enabled: true\n"
+        "  require_baseline_checkpoint: true\n"
+        "  require_comparative_validation: true\n"
+        "  can_modify_source: true\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="modify source"):
+        load_evolution_settings(config_path)

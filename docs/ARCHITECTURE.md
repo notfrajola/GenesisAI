@@ -51,6 +51,7 @@ Propõe mudanças estruturais isoladas. Cada proposta deve:
 7. Registrar alteração na timeline.
 
 A evolução não deve modificar o código-fonte, permissões do sistema, firewall ou mecanismos de segurança.
+As propostas de expansão e poda são configuradas isoladamente e registradas no SQLite com baseline e variante mensuráveis. Nenhuma mudança é aplicada ao código ou aos pesos; aceite ou rollback exigem checkpoint baseline e validação comparativa registrados.
 
 ### Dashboard
 Exibir, no mínimo:

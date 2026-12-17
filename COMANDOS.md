@@ -281,6 +281,29 @@ validação agrupada. Mesmo aprovado, o extrator não escreve entidades: mantenh
 `entity_extractor.enabled`, `validated` e `can_write_entities` desativados até
 existir uma decisão explícita de revisão humana e armazenamento reversível.
 
+### Criar proposta estrutural da Fase 6
+
+As propostas de expansão ou poda ficam somente em modo `proposals_only`:
+
+```powershell
+$body = @{
+  operation = "prune"
+  target = "width"
+  hypothesis = "Reduzir largura pode preservar a tarefa."
+  justification = "Teste isolado com baseline e rollback."
+  baseline_checkpoint_present = $true
+  comparative_validation_present = $true
+} | ConvertTo-Json
+$proposal = Invoke-RestMethod -Method Put `
+  -Uri "http://127.0.0.1:8765/api/evolution/proposals" `
+  -ContentType "application/json" -Body $body
+$proposal
+```
+
+A API cria uma variante somente como registro. Não altera pesos, arquitetura
+ativa ou código-fonte; aceitação ou rollback exige checkpoint baseline e
+validação comparativa, mas a aplicação estrutural real ainda não está habilitada.
+
 ### Preparar o classificador neural local
 
 Crie um dataset JSONL local com um objeto por linha:

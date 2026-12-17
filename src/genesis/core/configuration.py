@@ -58,6 +58,14 @@ class EntityExtractorSettings:
     can_write_entities: bool
 
 
+@dataclass(frozen=True, slots=True)
+class EvolutionSettings:
+    enabled: bool
+    require_baseline_checkpoint: bool
+    require_comparative_validation: bool
+    can_modify_source: bool
+
+
 def load_model_config(path: Path | None = None) -> GenesisConfig:
     config_path = path or DEFAULT_CONFIG_PATH
     document = _read_configuration(config_path)
@@ -281,6 +289,44 @@ def load_entity_extractor_settings(
         enabled,
         validated,
         can_write_entities,
+    )
+
+
+def load_evolution_settings(
+    path: Path | None = None,
+) -> EvolutionSettings:
+    config_path = path or DEFAULT_CONFIG_PATH
+    document = _read_configuration(config_path)
+    evolution = document.get("evolution")
+    if not isinstance(evolution, dict):
+        raise TypeError(
+            f"Expected an evolution mapping in {config_path}."
+        )
+    enabled = evolution.get("enabled")
+    require_baseline = evolution.get("require_baseline_checkpoint")
+    require_validation = evolution.get("require_comparative_validation")
+    can_modify_source = evolution.get("can_modify_source")
+    if type(enabled) is not bool:
+        raise TypeError("evolution.enabled must be a boolean.")
+    if type(require_baseline) is not bool:
+        raise TypeError("evolution.require_baseline_checkpoint must be a boolean.")
+    if type(require_validation) is not bool:
+        raise TypeError(
+            "evolution.require_comparative_validation must be a boolean."
+        )
+    if type(can_modify_source) is not bool:
+        raise TypeError("evolution.can_modify_source must be a boolean.")
+    if can_modify_source:
+        raise ValueError("Evolution must not modify source code.")
+    if enabled and (not require_baseline or not require_validation):
+        raise ValueError(
+            "Evolution requires a baseline checkpoint and comparative validation."
+        )
+    return EvolutionSettings(
+        enabled,
+        require_baseline,
+        require_validation,
+        can_modify_source,
     )
 
 

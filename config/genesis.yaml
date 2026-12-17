@@ -56,6 +56,12 @@ entity_extractor:
   validated: false
   can_write_entities: false
 
+evolution:
+  enabled: false
+  require_baseline_checkpoint: true
+  require_comparative_validation: true
+  can_modify_source: false
+
 summarizer:
   enabled: false
   independent_model: true

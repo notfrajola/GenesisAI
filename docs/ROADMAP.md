@@ -49,6 +49,7 @@
 
 ## Fase 6: Evolução estrutural
 - [ ] Experimentos de expansão e poda.
+- [x] Infraestrutura segura de propostas de expansão/poda, baseline obrigatório e validação comparativa antes de aceitar.
 - [ ] Transferência preservadora de função quando aplicável.
 - [ ] Testes comparativos.
 - [ ] Checkpoints automáticos e rollback.

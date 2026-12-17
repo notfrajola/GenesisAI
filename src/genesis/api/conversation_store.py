@@ -1,5 +1,6 @@
 """SQLite persistence for local conversations and explicit corrections."""
 import hashlib
+import json
 import secrets
 import sqlite3
 from collections.abc import Iterator
@@ -9,6 +10,10 @@ from pathlib import Path
 from typing import cast
 from uuid import uuid4
 
+from genesis.evolution.proposals import (
+    EVOLUTION_FORMAT_VERSION,
+    StructuralProposal,
+)
 from genesis.personality.preferences import (
     PREFERENCE_SCALE_MAX,
     PREFERENCE_SCALE_MIN,
@@ -330,6 +335,36 @@ class ConversationStore:
                     ON personality_inference_signals(
                         preference_id, created_at DESC, id DESC
                     );
+                CREATE TABLE IF NOT EXISTS evolution_proposals (
+                    id TEXT PRIMARY KEY,
+                    format_version INTEGER NOT NULL,
+                    proposal_version TEXT NOT NULL,
+                    operation TEXT NOT NULL CHECK (operation IN ('expand', 'prune')),
+                    target TEXT NOT NULL CHECK (target IN ('width', 'layers')),
+                    hypothesis TEXT NOT NULL,
+                    justification TEXT NOT NULL,
+                    baseline_parameters INTEGER NOT NULL CHECK (
+                        baseline_parameters > 0
+                    ),
+                    variant_parameters INTEGER NOT NULL CHECK (
+                        variant_parameters > 0
+                    ),
+                    baseline_config TEXT NOT NULL,
+                    variant_config TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK (
+                        status IN ('proposed', 'rejected', 'accepted', 'rolled_back')
+                    ),
+                    baseline_checkpoint_present INTEGER NOT NULL CHECK (
+                        baseline_checkpoint_present IN (0, 1)
+                    ),
+                    comparative_validation_present INTEGER NOT NULL CHECK (
+                        comparative_validation_present IN (0, 1)
+                    ),
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS evolution_proposals_status_created
+                    ON evolution_proposals(status, created_at DESC);
                 """
             )
             episodic_columns = {
@@ -1170,6 +1205,171 @@ class ConversationStore:
                 (limit, offset),
             ).fetchall()
         return [dict(row) for row in rows]
+
+    def create_evolution_proposal(
+        self,
+        proposal: StructuralProposal,
+        *,
+        baseline_checkpoint_present: bool,
+        comparative_validation_present: bool,
+    ) -> dict[str, object]:
+        if type(baseline_checkpoint_present) is not bool:
+            raise TypeError("baseline_checkpoint_present must be a boolean.")
+        if type(comparative_validation_present) is not bool:
+            raise TypeError("comparative_validation_present must be a boolean.")
+        if not isinstance(proposal, StructuralProposal):
+            raise TypeError("proposal must be a StructuralProposal.")
+        now = self._now()
+        status = (
+            "proposed"
+            if baseline_checkpoint_present and comparative_validation_present
+            else "rejected"
+        )
+        proposal_id = str(uuid4())
+        baseline_config = {
+            "context_bytes": proposal.baseline_config.context_bytes,
+            "width": proposal.baseline_config.width,
+            "heads": proposal.baseline_config.heads,
+            "layers": proposal.baseline_config.layers,
+            "ff_multiplier": proposal.baseline_config.ff_multiplier,
+        }
+        variant_config = {
+            "context_bytes": proposal.variant_config.context_bytes,
+            "width": proposal.variant_config.width,
+            "heads": proposal.variant_config.heads,
+            "layers": proposal.variant_config.layers,
+            "ff_multiplier": proposal.variant_config.ff_multiplier,
+        }
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                """
+                INSERT INTO evolution_proposals (
+                    id, format_version, proposal_version, operation, target,
+                    hypothesis, justification, baseline_parameters,
+                    variant_parameters, baseline_config, variant_config, status,
+                    baseline_checkpoint_present, comparative_validation_present,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    proposal_id,
+                    EVOLUTION_FORMAT_VERSION,
+                    proposal.version,
+                    proposal.operation,
+                    proposal.target,
+                    proposal.hypothesis,
+                    proposal.justification,
+                    proposal.baseline_parameters,
+                    proposal.variant_parameters,
+                    json.dumps(baseline_config, separators=(",", ":"), sort_keys=True),
+                    json.dumps(variant_config, separators=(",", ":"), sort_keys=True),
+                    status,
+                    1 if baseline_checkpoint_present else 0,
+                    1 if comparative_validation_present else 0,
+                    now,
+                    now,
+                ),
+            )
+        record = self.get_evolution_proposal(proposal_id)
+        if record is None:
+            raise RuntimeError("Evolution proposal could not be read.")
+        return record
+
+    @staticmethod
+    def _evolution_record(row: sqlite3.Row | None) -> dict[str, object] | None:
+        if row is None:
+            return None
+        record = dict(row)
+        record["baseline_config"] = json.loads(str(record["baseline_config"]))
+        record["variant_config"] = json.loads(str(record["variant_config"]))
+        record["baseline_checkpoint_present"] = bool(
+            record["baseline_checkpoint_present"]
+        )
+        record["comparative_validation_present"] = bool(
+            record["comparative_validation_present"]
+        )
+        return record
+
+    def get_evolution_proposal(self, proposal_id: str) -> dict[str, object] | None:
+        with self._connection() as connection:
+            row = connection.execute(
+                """
+                SELECT id, format_version, proposal_version, operation, target,
+                       hypothesis, justification, baseline_parameters,
+                       variant_parameters, baseline_config, variant_config, status,
+                       baseline_checkpoint_present, comparative_validation_present,
+                       created_at, updated_at
+                FROM evolution_proposals WHERE id = ?
+                """,
+                (proposal_id,),
+            ).fetchone()
+        return self._evolution_record(row)
+
+    def list_evolution_proposals(
+        self, *, limit: int = 100, offset: int = 0
+    ) -> list[dict[str, object]]:
+        if type(limit) is not int or not 1 <= limit <= 500:
+            raise ValueError("limit must be an integer between 1 and 500.")
+        if type(offset) is not int or offset < 0:
+            raise ValueError("offset must be a nonnegative integer.")
+        with self._connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT id, format_version, proposal_version, operation, target,
+                       hypothesis, justification, baseline_parameters,
+                       variant_parameters, baseline_config, variant_config, status,
+                       baseline_checkpoint_present, comparative_validation_present,
+                       created_at, updated_at
+                FROM evolution_proposals
+                ORDER BY created_at DESC, id DESC
+                LIMIT ? OFFSET ?
+                """,
+                (limit, offset),
+            ).fetchall()
+        return [
+            record
+            for row in rows
+            if (record := self._evolution_record(row)) is not None
+        ]
+
+    def decide_evolution_proposal(
+        self,
+        proposal_id: str,
+        *,
+        decision: str,
+    ) -> dict[str, object] | None:
+        if decision not in {"accept", "reject", "rollback"}:
+            raise ValueError("decision must be accept, reject, or rollback.")
+        status = {
+            "accept": "accepted",
+            "reject": "rejected",
+            "rollback": "rolled_back",
+        }[decision]
+        now = self._now()
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                "SELECT status, baseline_checkpoint_present, comparative_validation_present "
+                "FROM evolution_proposals WHERE id = ?",
+                (proposal_id,),
+            ).fetchone()
+            if existing is None:
+                return None
+            if status == "accepted" and (
+                existing["baseline_checkpoint_present"] != 1
+                or existing["comparative_validation_present"] != 1
+            ):
+                status = "rejected"
+            connection.execute(
+                """
+                UPDATE evolution_proposals
+                SET status = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (status, now, proposal_id),
+            )
+        return self.get_evolution_proposal(proposal_id)
 
     def preference_stats(self) -> dict[str, int]:
         with self._connection() as connection:

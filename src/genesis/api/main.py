@@ -31,6 +31,7 @@ from genesis.core.configuration import (
     load_active_episode_limit,
     load_entity_extractor_settings,
     load_episodic_memory_enabled,
+    load_evolution_settings,
     load_model_config,
     load_moral_enabled,
     load_personality_classifier_settings,
@@ -271,6 +272,46 @@ class PersonalityInferenceRecord(BaseModel):
     created_at: str
 
 
+class EvolutionProposalCreate(BaseModel):
+    operation: Literal["expand", "prune"]
+    target: Literal["width", "layers"]
+    hypothesis: str = Field(min_length=1)
+    justification: str = Field(min_length=1)
+    baseline_checkpoint_present: StrictBool
+    comparative_validation_present: StrictBool
+
+
+class EvolutionConfigRecord(BaseModel):
+    context_bytes: int
+    width: int
+    heads: int
+    layers: int
+    ff_multiplier: int
+
+
+class EvolutionProposalRecord(BaseModel):
+    id: str
+    format_version: int
+    proposal_version: str
+    operation: Literal["expand", "prune"]
+    target: Literal["width", "layers"]
+    hypothesis: str
+    justification: str
+    baseline_parameters: int
+    variant_parameters: int
+    baseline_config: EvolutionConfigRecord
+    variant_config: EvolutionConfigRecord
+    status: Literal["proposed", "rejected", "accepted", "rolled_back"]
+    baseline_checkpoint_present: bool
+    comparative_validation_present: bool
+    created_at: str
+    updated_at: str
+
+
+class EvolutionProposalDecision(BaseModel):
+    decision: Literal["accept", "reject", "rollback"]
+
+
 class TrainingEventDecision(BaseModel):
     decision: Literal["approved", "rejected"]
 
@@ -425,6 +466,7 @@ def create_app(
             )
         application.state.entity_extractor_status = "untrained"
         application.state.entity_extractor_model = None
+        application.state.evolution_status = "proposals_only"
         if configured_entity_extractor_checkpoint is not None:
             if not entity_extractor_settings.validated:
                 raise ValueError(
@@ -458,6 +500,13 @@ def create_app(
                 )
             application.state.entity_extractor_status = "ready"
             application.state.entity_extractor_model = entity_model
+        evolution_settings = load_evolution_settings()
+        if evolution_settings.enabled:
+            raise ValueError(
+                "Evolution remains disabled until baseline and comparative "
+                "validation are explicitly approved."
+            )
+        application.state.evolution_status = "proposals_only"
         summarizer_settings = load_summarizer_settings()
         if summarizer_settings.enabled:
             raise ValueError(
@@ -536,6 +585,7 @@ def create_app(
     application.state.personality_classifier_model = None
     application.state.entity_extractor_status = "untrained"
     application.state.entity_extractor_model = None
+    application.state.evolution_status = "proposals_only"
     application.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     def get_store(request: Request) -> ConversationStore:
@@ -560,6 +610,7 @@ def create_app(
             "summarizer_status": request.app.state.summarizer_status,
             "personality_classifier_status": request.app.state.personality_classifier_status,
             "entity_extractor_status": request.app.state.entity_extractor_status,
+            "evolution_status": request.app.state.evolution_status,
         }
 
     @application.get("/api/status")
@@ -575,6 +626,7 @@ def create_app(
             "summarizer_status": request.app.state.summarizer_status,
             "personality_classifier_status": request.app.state.personality_classifier_status,
             "entity_extractor_status": request.app.state.entity_extractor_status,
+            "evolution_status": request.app.state.evolution_status,
         }
 
     @application.get("/api/dashboard/summary")
@@ -964,6 +1016,60 @@ def create_app(
             limit=limit,
             offset=offset,
         )
+
+    @application.put(
+        "/api/evolution/proposals",
+        response_model=EvolutionProposalRecord,
+    )
+    async def create_evolution_proposal(
+        request: EvolutionProposalCreate,
+        store: Annotated[ConversationStore, Depends(get_store)],
+    ) -> dict[str, object]:
+        from genesis.evolution.proposals import create_structural_proposal
+
+        baseline = load_model_config()
+        proposal = create_structural_proposal(
+            baseline,
+            operation=request.operation,
+            target=request.target,
+            hypothesis=request.hypothesis,
+            justification=request.justification,
+        )
+        return store.create_evolution_proposal(
+            proposal,
+            baseline_checkpoint_present=request.baseline_checkpoint_present,
+            comparative_validation_present=request.comparative_validation_present,
+        )
+
+    @application.get(
+        "/api/evolution/proposals",
+        response_model=list[EvolutionProposalRecord],
+    )
+    async def list_evolution_proposals(
+        store: Annotated[ConversationStore, Depends(get_store)],
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> list[dict[str, object]]:
+        return store.list_evolution_proposals(limit=limit, offset=offset)
+
+    @application.put(
+        "/api/evolution/proposals/{proposal_id}/decision",
+        response_model=EvolutionProposalRecord,
+    )
+    async def decide_evolution_proposal(
+        proposal_id: str,
+        request: EvolutionProposalDecision,
+        store: Annotated[ConversationStore, Depends(get_store)],
+    ) -> dict[str, object]:
+        result = store.decide_evolution_proposal(
+            proposal_id,
+            decision=request.decision,
+        )
+        if result is None:
+            raise HTTPException(
+                status_code=404, detail="Proposta de evolução não encontrada."
+            )
+        return result
 
     @application.get(
         "/api/memory-retention-events",
