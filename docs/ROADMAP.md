@@ -33,7 +33,7 @@
 - [x] Memória episódica.
 - [x] Política de retenção auditável.
 - [x] Modelo Moral independente (coleta explícita e candidato offline; pontuações bloqueadas até validação).
-- [ ] Consolidação e arquivamento reversível.
+- [ ] Consolidação e arquivamento reversível (adiada até existir resumidor local validado; após consolidar, arquivar origens automaticamente, sempre de forma reversível).
 
 ## Fase 5: Personalidade
 - [ ] Registro de preferências.

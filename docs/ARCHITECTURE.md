@@ -70,7 +70,7 @@ A resposta gerada pelo próprio modelo não deve ser automaticamente considerada
 
 ## 3. Persistência
 
-SQLite: conversas, mensagens, snapshots de prompt, correções explícitas, eventos de treino com IDs de origem, replay buffer persistente e limitado, índice episódico que referencia mensagens/correções sem duplicar texto, trilhas de auditoria de retenção e rótulos humanos do avaliador Moral. Aprovação não inicia treino; a remoção do buffer por capacidade não apaga o evento de proveniência. Episódios são registrados automaticamente, limitados por configuração e arquivados reversivelmente em ordem FIFO; não são resumidos nem adicionados ao prompt. O avaliador Moral só pontua após validação offline de checkpoint e não executa ações. O contrato atual da API está em [LOCAL_API.md](LOCAL_API.md).
+SQLite: conversas, mensagens, snapshots de prompt, correções explícitas, eventos de treino com IDs de origem, replay buffer persistente e limitado, índice episódico que referencia mensagens/correções sem duplicar texto, trilhas de auditoria de retenção e rótulos humanos do avaliador Moral. Aprovação não inicia treino; a remoção do buffer por capacidade não apaga o evento de proveniência. Episódios são registrados automaticamente, limitados por configuração e arquivados reversivelmente em ordem FIFO; não são resumidos nem adicionados ao prompt. A consolidação fica adiada até existir um resumidor local validado; quando disponível, as origens serão arquivadas automaticamente sem exclusão definitiva. O avaliador Moral só pontua após validação offline de checkpoint e não executa ações. O contrato atual da API está em [LOCAL_API.md](LOCAL_API.md).
 
 Arquivos locais: pesos, estados do otimizador, checkpoints, snapshots de arquitetura e buffers de replay.
 

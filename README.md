@@ -2,7 +2,7 @@
 
 GenesisAI é um experimento local de aprendizado neural contínuo, iniciado com pesos aleatórios e sem corpus linguístico, modelo pré-treinado ou acesso a serviços externos.
 
-> Estado atual: o núcleo byte-level, o treino experimental e a associação azul/verde passaram por testes controlados. A API persiste conversas, snapshots de prompt e correções com revisão explícita; somente eventos aprovados entram no replay buffer. A memória episódica indexa mensagens e correções localmente quando habilitada; o limite arquiva os registros mais antigos de forma auditada e reversível, sem resumir ou treinar. O avaliador Moral independente já coleta rótulos humanos e possui treino/validação offline, mas permanece sem pontuações até existir um candidato validado. Consolidação de memórias e evolução estrutural ainda não foram implementadas.
+> Estado atual: o núcleo byte-level, o treino experimental e a associação azul/verde passaram por testes controlados. A API persiste conversas, snapshots de prompt e correções com revisão explícita; somente eventos aprovados entram no replay buffer. A memória episódica indexa mensagens e correções localmente quando habilitada; o limite arquiva os registros mais antigos de forma auditada e reversível, sem resumir ou treinar. O avaliador Moral independente já coleta rótulos humanos e possui treino/validação offline, mas permanece sem pontuações até existir um candidato validado. A consolidação foi adiada até existir um resumidor local validado; então as origens serão arquivadas automaticamente, com restauração reversível. Evolução estrutural ainda não foi implementada.
 
 ## Princípios do projeto
 
