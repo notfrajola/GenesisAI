@@ -31,6 +31,9 @@ class PersonalitySettings:
     preference_scale_min: int
     preference_scale_max: int
     high_inertia: bool
+    minimum_consistent_signals: int
+    minimum_signal_confidence: float
+    hysteresis_margin: float
 
 
 def load_model_config(path: Path | None = None) -> GenesisConfig:
@@ -122,6 +125,9 @@ def load_personality_settings(path: Path | None = None) -> PersonalitySettings:
     scale_min = personality.get("preference_scale_min")
     scale_max = personality.get("preference_scale_max")
     high_inertia = personality.get("high_inertia")
+    consistent_signals = personality.get("minimum_consistent_signals")
+    signal_confidence = personality.get("minimum_signal_confidence")
+    hysteresis_margin = personality.get("hysteresis_margin")
     if type(enabled) is not bool:
         raise TypeError("personality.enabled must be a boolean.")
     if type(high_inertia) is not bool:
@@ -133,7 +139,35 @@ def load_personality_settings(path: Path | None = None) -> PersonalitySettings:
         or scale_max != 4
     ):
         raise ValueError("personality preference scale must remain 1 through 4.")
-    return PersonalitySettings(enabled, scale_min, scale_max, high_inertia)
+    if type(consistent_signals) is not int or consistent_signals < 1:
+        raise ValueError(
+            "personality.minimum_consistent_signals must be a positive integer."
+        )
+    if (
+        not isinstance(signal_confidence, (int, float))
+        or isinstance(signal_confidence, bool)
+        or not 0 < signal_confidence <= 1
+    ):
+        raise ValueError(
+            "personality.minimum_signal_confidence must be greater than 0 and at most 1."
+        )
+    if (
+        not isinstance(hysteresis_margin, (int, float))
+        or isinstance(hysteresis_margin, bool)
+        or not 0 < hysteresis_margin <= 1
+    ):
+        raise ValueError(
+            "personality.hysteresis_margin must be greater than 0 and at most 1."
+        )
+    return PersonalitySettings(
+        enabled,
+        scale_min,
+        scale_max,
+        high_inertia,
+        consistent_signals,
+        float(signal_confidence),
+        float(hysteresis_margin),
+    )
 
 
 def _read_configuration(path: Path) -> dict[str, object]:

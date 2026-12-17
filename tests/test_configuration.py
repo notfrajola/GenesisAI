@@ -117,18 +117,65 @@ def test_personality_configuration_validates_latent_scale_and_inertia(
         "  enabled: false\n"
         "  preference_scale_min: 1\n"
         "  preference_scale_max: 4\n"
-        "  high_inertia: true\n",
+        "  high_inertia: true\n"
+        "  minimum_consistent_signals: 10\n"
+        "  minimum_signal_confidence: 0.7\n"
+        "  hysteresis_margin: 0.2\n",
         encoding="utf-8",
     )
-    assert load_personality_settings() == load_personality_settings(config_path)
+    settings = load_personality_settings()
+    assert settings == load_personality_settings(config_path)
+    assert settings.minimum_consistent_signals == 10
+    assert settings.minimum_signal_confidence == 0.7
+    assert settings.hysteresis_margin == 0.2
 
     config_path.write_text(
         "personality:\n"
         "  enabled: false\n"
         "  preference_scale_min: 0\n"
         "  preference_scale_max: 4\n"
-        "  high_inertia: true\n",
+        "  high_inertia: true\n"
+        "  minimum_consistent_signals: 10\n"
+        "  minimum_signal_confidence: 0.7\n"
+        "  hysteresis_margin: 0.2\n",
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="scale must remain 1 through 4"):
+        load_personality_settings(config_path)
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("minimum_consistent_signals", 0, "positive integer"),
+        ("minimum_consistent_signals", 1.5, "positive integer"),
+        ("minimum_consistent_signals", True, "positive integer"),
+        ("minimum_signal_confidence", 0, "greater than 0 and at most 1"),
+        ("minimum_signal_confidence", 1.1, "greater than 0 and at most 1"),
+        ("minimum_signal_confidence", True, "greater than 0 and at most 1"),
+        ("hysteresis_margin", 0, "greater than 0 and at most 1"),
+        ("hysteresis_margin", 1.1, "greater than 0 and at most 1"),
+        ("hysteresis_margin", True, "greater than 0 and at most 1"),
+    ],
+)
+def test_personality_update_thresholds_are_validated(
+    tmp_path, field: str, value: object, message: str
+) -> None:
+    config_path = tmp_path / "personality-thresholds.yaml"
+    settings = {
+        "enabled": "false",
+        "preference_scale_min": "1",
+        "preference_scale_max": "4",
+        "high_inertia": "true",
+        "minimum_consistent_signals": "10",
+        "minimum_signal_confidence": "0.7",
+        "hysteresis_margin": "0.2",
+    }
+    settings[field] = str(value)
+    config_path.write_text(
+        "personality:\n"
+        + "".join(f"  {key}: {setting}\n" for key, setting in settings.items()),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match=message):
         load_personality_settings(config_path)

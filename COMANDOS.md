@@ -254,8 +254,10 @@ Invoke-RestMethod -Method Put `
 Invoke-RestMethod "http://127.0.0.1:8765/api/preference-events"
 ```
 
-Os registros não alteram respostas. Inferência automática, tópicos, inércia e
-histerese continuam desativados até haver um classificador local validado.
+Os registros não alteram respostas. A configuração reserva 10 sinais
+consecutivos com confiança mínima de 0,70 e margem de histerese de 0,20.
+Inferência automática, tópicos e aplicação desses limites continuam
+desativados até haver um classificador local validado.
 
 Após atualizar `main` e instalar as dependências acima:
 

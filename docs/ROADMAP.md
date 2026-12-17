@@ -38,7 +38,8 @@
 ## Fase 5: Personalidade
 - [x] Registro auditável de preferências de estilo; tópicos aguardam modelo local.
 - [x] Inicialização aleatória controlada com seed persistida; priors permanecem latentes.
-- [ ] Inércia e histerese.
+- [x] Definir limites futuros de inércia/histerese (10 sinais consecutivos, confiança mínima 0,70 e margem 0,20); ainda sem aplicação automática.
+- [ ] Aplicar inércia e histerese somente após validar o classificador local.
 - [x] Separação entre preferências e fatos.
 - [ ] Classificador local validado para inferência automática e descoberta de tópicos.
 

@@ -117,10 +117,12 @@ para `explicit`; cada mudança fica em `/api/preference-events`.
 
 Esses valores são somente dados: priors latentes e avaliações explícitas não
 são injetados no prompt e não alteram respostas. A API ainda não infere
-preferências automaticamente, não descobre tópicos e não implementa
-inércia/histerese. O classificador local escolhido para essas funções ainda
-precisa de rótulos e validação. `personality.enabled` deve permanecer `false`;
-a API recusa inicialização se for ativado sem o classificador validado.
+preferências automaticamente nem descobre tópicos. A configuração reserva os
+limites futuros de inércia/histerese: 10 classificações consecutivas, cada uma
+com confiança mínima de 0,70, e margem de 0,20 sobre a preferência atual.
+Esses limites ainda não são aplicados; o classificador local precisa de rótulos
+e validação. `personality.enabled` deve permanecer `false`; a API recusa
+inicialização se for ativado sem o classificador validado.
 
 Ao abrir a seção Conversas pela primeira vez, o dashboard reutiliza as duas primeiras conversas existentes e cria as que faltarem, com os títulos `Chat 1` e `Chat 2`. A interface mantém os dois históricos separados.
 

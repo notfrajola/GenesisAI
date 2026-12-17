@@ -41,6 +41,9 @@ personality:
   preference_scale_min: 1
   preference_scale_max: 4
   high_inertia: true
+  minimum_consistent_signals: 10
+  minimum_signal_confidence: 0.7
+  hysteresis_margin: 0.2
 
 server:
   host: 127.0.0.1

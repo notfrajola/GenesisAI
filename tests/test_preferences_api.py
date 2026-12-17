@@ -88,6 +88,9 @@ def test_personality_cannot_be_enabled_before_classifier_validation(
             preference_scale_min=1,
             preference_scale_max=4,
             high_inertia=True,
+            minimum_consistent_signals=10,
+            minimum_signal_confidence=0.7,
+            hysteresis_margin=0.2,
         ),
     )
     app = create_app(tmp_path / "personality-disabled.sqlite3")
