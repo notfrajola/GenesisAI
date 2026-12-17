@@ -259,6 +259,28 @@ consecutivos com confiança mínima de 0,70 e margem de histerese de 0,20.
 Inferência automática, tópicos e aplicação desses limites continuam
 desativados até haver um classificador local validado.
 
+### Preparar o extrator neural local de entidades
+
+Crie um dataset JSONL local com um objeto por linha:
+
+```json
+{"group_key":"<64 caracteres hexadecimais>","text":"texto local","labels":["location","organization"]}
+```
+
+Use pelo menos 20 exemplos em 10 grupos distintos. Treine na RTX 4080:
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path .\src).Path
+.\.venv\Scripts\python.exe .\scripts\train_entity_extractor.py `
+  --dataset .\.venv\entity-dataset.jsonl `
+  --candidate .\.venv\entity-extractor-candidate.pt
+```
+
+O candidato só recebe checkpoint se superar o baseline de não detecção na
+validação agrupada. Mesmo aprovado, o extrator não escreve entidades: mantenha
+`entity_extractor.enabled`, `validated` e `can_write_entities` desativados até
+existir uma decisão explícita de revisão humana e armazenamento reversível.
+
 ### Preparar o classificador neural local
 
 Crie um dataset JSONL local com um objeto por linha:

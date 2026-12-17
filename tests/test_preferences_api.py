@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 
 from genesis.api.main import create_app
 from genesis.core.configuration import (
+    EntityExtractorSettings,
     PersonalityClassifierSettings,
     PersonalitySettings,
     SummarizerSettings,
@@ -139,6 +140,26 @@ def test_personality_classifier_cannot_be_enabled_before_validation(
         ),
     )
     app = create_app(tmp_path / "classifier-disabled.sqlite3")
+
+    with pytest.raises(ValueError, match="validated checkpoint"), TestClient(app):
+        pass
+
+
+def test_entity_extractor_cannot_be_enabled_before_validation(
+    tmp_path, monkeypatch
+) -> None:
+    import genesis.api.main as api_module
+
+    monkeypatch.setattr(
+        api_module,
+        "load_entity_extractor_settings",
+        lambda: EntityExtractorSettings(
+            enabled=True,
+            validated=False,
+            can_write_entities=False,
+        ),
+    )
+    app = create_app(tmp_path / "entity-extractor-disabled.sqlite3")
 
     with pytest.raises(ValueError, match="validated checkpoint"), TestClient(app):
         pass

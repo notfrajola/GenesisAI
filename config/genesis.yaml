@@ -51,6 +51,11 @@ personality_classifier:
   can_infer_topics: false
   can_infer_style: false
 
+entity_extractor:
+  enabled: false
+  validated: false
+  can_write_entities: false
+
 summarizer:
   enabled: false
   independent_model: true

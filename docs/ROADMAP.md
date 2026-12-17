@@ -44,6 +44,7 @@
 - [x] Separação entre preferências e fatos.
 - [ ] Classificador local validado para inferência automática e descoberta de tópicos (adiado por decisão; requer definição do fluxo de rotulagem).
 - [ ] Infraestrutura do classificador neural local preparada; ativação e inferência bloqueadas até dados rotulados e validação agrupada aprovada.
+- [ ] Preparar extrator neural local de entidades; candidatos apenas em modo de registro, sem escrita automática.
 
 ## Fase 6: Evolução estrutural
 - [ ] Experimentos de expansão e poda.

@@ -35,6 +35,9 @@ Mantém uma registry separada de fatos. Nesta etapa, registra apenas chaves de e
 
 O classificador local é separado do Genesis Core e usa features de distribuição de bytes e cabeças independentes para estilo 1–4 e tópicos multilabel. O dataset JSONL fica local e usa `group_key` para divisão agrupada. Treino exige pelo menos 20 exemplos em 10 grupos. O checkpoint só pode ser aprovado se melhorar simultaneamente a MAE de estilo e a acurácia de tópicos em relação aos baselines. Nenhuma preferência é aplicada enquanto `personality_classifier.enabled` e `validated` forem falsos.
 
+### Entity Extractor
+O extrator de entidades é independente do Genesis Core, Moral e do classificador de personalidade. Produz apenas candidatos de entidades em modo `record_only`; não cria fatos semânticos, não altera episódios e não escreve na memória. O treino usa texto local rotulado por entidade e validação agrupada por `group_key`. Exige pelo menos 20 exemplos em 10 grupos. Candidatos só recebem checkpoint se superarem o baseline de não detecção. `entity_extractor.enabled` e `validated` devem permanecer falsos até aprovação manual.
+
 ### Evolution Engine
 Propõe mudanças estruturais isoladas. Cada proposta deve:
 1. Criar checkpoint.

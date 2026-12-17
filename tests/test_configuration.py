@@ -3,6 +3,7 @@ import pytest
 from genesis.core.configuration import (
     GenesisConfig,
     load_active_episode_limit,
+    load_entity_extractor_settings,
     load_episodic_memory_enabled,
     load_model_config,
     load_moral_enabled,
@@ -231,3 +232,38 @@ def test_personality_classifier_requires_validated_activation(tmp_path) -> None:
     )
     with pytest.raises(ValueError, match="requires validated=true"):
         load_personality_classifier_settings(config_path)
+
+
+def test_entity_extractor_requires_validation_and_cannot_write(tmp_path) -> None:
+    config_path = tmp_path / "entity-extractor.yaml"
+    config_path.write_text(
+        "entity_extractor:\n"
+        "  enabled: false\n"
+        "  validated: false\n"
+        "  can_write_entities: false\n",
+        encoding="utf-8",
+    )
+    settings = load_entity_extractor_settings(config_path)
+    assert settings.enabled is False
+    assert settings.validated is False
+    assert settings.can_write_entities is False
+
+    config_path.write_text(
+        "entity_extractor:\n"
+        "  enabled: true\n"
+        "  validated: false\n"
+        "  can_write_entities: false\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="validated=true"):
+        load_entity_extractor_settings(config_path)
+
+    config_path.write_text(
+        "entity_extractor:\n"
+        "  enabled: true\n"
+        "  validated: true\n"
+        "  can_write_entities: true\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="must not write"):
+        load_entity_extractor_settings(config_path)

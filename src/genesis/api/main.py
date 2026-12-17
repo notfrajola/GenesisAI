@@ -29,6 +29,7 @@ from genesis.api.dashboard import build_dashboard_snapshot
 from genesis.core.configuration import (
     GenesisConfig,
     load_active_episode_limit,
+    load_entity_extractor_settings,
     load_episodic_memory_enabled,
     load_model_config,
     load_moral_enabled,
@@ -313,6 +314,7 @@ def create_app(
     model_config: GenesisConfig | None = None,
     moral_checkpoint_path: Path | None = None,
     personality_classifier_checkpoint_path: Path | None = None,
+    entity_extractor_checkpoint_path: Path | None = None,
 ) -> FastAPI:
     configured_checkpoint = checkpoint_path
     if configured_checkpoint is None:
@@ -329,6 +331,11 @@ def create_app(
         configured_path = os.environ.get("GENESIS_PERSONALITY_CHECKPOINT_PATH")
         if configured_path:
             configured_personality_classifier_checkpoint = Path(configured_path)
+    configured_entity_extractor_checkpoint = entity_extractor_checkpoint_path
+    if configured_entity_extractor_checkpoint is None:
+        configured_path = os.environ.get("GENESIS_ENTITY_EXTRACTOR_CHECKPOINT_PATH")
+        if configured_path:
+            configured_entity_extractor_checkpoint = Path(configured_path)
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
@@ -389,6 +396,46 @@ def create_app(
             application.state.personality_classifier_model = personality_model
         else:
             application.state.personality_classifier_model = None
+        entity_extractor_settings = load_entity_extractor_settings()
+        if entity_extractor_settings.enabled and not entity_extractor_settings.validated:
+            raise ValueError(
+                "Entity extractor activation requires a validated checkpoint."
+            )
+        application.state.entity_extractor_status = "untrained"
+        application.state.entity_extractor_model = None
+        if configured_entity_extractor_checkpoint is not None:
+            if not entity_extractor_settings.validated:
+                raise ValueError(
+                    "Set entity_extractor.validated to true before loading "
+                    "an entity extractor checkpoint."
+                )
+            from genesis.personality.entity_checkpoints import (
+                load_entity_checkpoint,
+                read_entity_checkpoint_labels,
+            )
+            from genesis.personality.entity_constants import (
+                ENTITY_EXTRACTOR_VALIDATION_SUITE,
+            )
+            from genesis.personality.entity_extractor import LocalEntityExtractor
+
+            labels = read_entity_checkpoint_labels(
+                configured_entity_extractor_checkpoint
+            )
+            entity_model = LocalEntityExtractor(labels).eval()
+            entity_metadata = load_entity_checkpoint(
+                entity_model,
+                configured_entity_extractor_checkpoint,
+            )
+            entity_evaluation = entity_metadata.evaluation
+            if (
+                entity_evaluation.get("suite") != ENTITY_EXTRACTOR_VALIDATION_SUITE
+                or entity_evaluation.get("passed") != 1
+            ):
+                raise ValueError(
+                    "Entity extractor requires an approved grouped-validation checkpoint."
+                )
+            application.state.entity_extractor_status = "ready"
+            application.state.entity_extractor_model = entity_model
         summarizer_settings = load_summarizer_settings()
         if summarizer_settings.enabled:
             raise ValueError(
@@ -465,6 +512,8 @@ def create_app(
     application.state.summarizer_status = "recording_only"
     application.state.personality_classifier_status = "untrained"
     application.state.personality_classifier_model = None
+    application.state.entity_extractor_status = "untrained"
+    application.state.entity_extractor_model = None
     application.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     def get_store(request: Request) -> ConversationStore:
@@ -488,6 +537,7 @@ def create_app(
             "personality_status": request.app.state.personality_status,
             "summarizer_status": request.app.state.summarizer_status,
             "personality_classifier_status": request.app.state.personality_classifier_status,
+            "entity_extractor_status": request.app.state.entity_extractor_status,
         }
 
     @application.get("/api/status")
@@ -502,6 +552,7 @@ def create_app(
             "personality_status": request.app.state.personality_status,
             "summarizer_status": request.app.state.summarizer_status,
             "personality_classifier_status": request.app.state.personality_classifier_status,
+            "entity_extractor_status": request.app.state.entity_extractor_status,
         }
 
     @application.get("/api/dashboard/summary")

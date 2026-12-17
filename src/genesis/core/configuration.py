@@ -51,6 +51,13 @@ class PersonalityClassifierSettings:
     can_infer_style: bool
 
 
+@dataclass(frozen=True, slots=True)
+class EntityExtractorSettings:
+    enabled: bool
+    validated: bool
+    can_write_entities: bool
+
+
 def load_model_config(path: Path | None = None) -> GenesisConfig:
     config_path = path or DEFAULT_CONFIG_PATH
     document = _read_configuration(config_path)
@@ -238,6 +245,42 @@ def load_personality_classifier_settings(
         validated,
         can_infer_topics,
         can_infer_style,
+    )
+
+
+def load_entity_extractor_settings(
+    path: Path | None = None,
+) -> EntityExtractorSettings:
+    config_path = path or DEFAULT_CONFIG_PATH
+    document = _read_configuration(config_path)
+    extractor = document.get("entity_extractor")
+    if not isinstance(extractor, dict):
+        raise TypeError(
+            f"Expected an entity_extractor mapping in {config_path}."
+        )
+    enabled = extractor.get("enabled")
+    validated = extractor.get("validated")
+    can_write_entities = extractor.get("can_write_entities")
+    if type(enabled) is not bool:
+        raise TypeError("entity_extractor.enabled must be a boolean.")
+    if type(validated) is not bool:
+        raise TypeError("entity_extractor.validated must be a boolean.")
+    if type(can_write_entities) is not bool:
+        raise TypeError(
+            "entity_extractor.can_write_entities must be a boolean."
+        )
+    if enabled and not validated:
+        raise ValueError(
+            "Entity extractor activation requires validated=true."
+        )
+    if can_write_entities:
+        raise ValueError(
+            "Entity extraction must not write entities automatically."
+        )
+    return EntityExtractorSettings(
+        enabled,
+        validated,
+        can_write_entities,
     )
 
 
