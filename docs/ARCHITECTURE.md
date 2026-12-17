@@ -55,6 +55,8 @@ As propostas de expansão e poda são configuradas isoladamente e registradas no
 
 Transferência preservadora é planejada por sobreposição de configuração: contexto, cabeças e multiplicador FF devem permanecer iguais, e apenas largura/camadas podem diferir. O plano registra a faixa de sobreposição e exige checkpoint fonte existente, mas mantém `planned_not_applied` até existir validação funcional aprovada.
 
+Testes comparativos usam uma suíte versionada e exigem simultaneamente loss inferior ao baseline e acurácia não regressiva. A decisão é registrada como `passed` ou `rejected`; a avaliação não aplica o modelo variante.
+
 ### Dashboard
 Exibir, no mínimo:
 - Parâmetros totais e delta por evento/mensagem.

@@ -53,6 +53,7 @@
 - [ ] Transferência preservadora de função quando aplicável.
 - [x] Planejar transferência preservadora por sobreposição de largura/camadas, com checkpoint fonte obrigatório e aplicação bloqueada.
 - [ ] Testes comparativos.
+- [x] Gate comparativo exige perda menor e acurácia não regressiva; métricas ficam em versão de suíte auditável.
 - [ ] Checkpoints automáticos e rollback.
 
 ## Critério de avanço
