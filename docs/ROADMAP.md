@@ -33,8 +33,9 @@
 - [x] Memória episódica.
 - [x] Política de retenção auditável.
 - [x] Modelo Moral independente (coleta explícita e candidato offline; pontuações bloqueadas até validação).
-- [ ] Consolidação e arquivamento reversível (adiada até existir resumidor local validado; após consolidar, arquivar origens automaticamente, sempre de forma reversível).
-- [ ] Preparar resumidor neural local independente, com dataset JSONL agrupado, checkpoint seguro e rejeição de candidatos que não superem o baseline.
+- [x] Consolidação reversível implementada em SQLite: origens são arquivadas e podem ser restauradas junto da memória semântica.
+- [ ] Ativar consolidação automática apenas após existir resumidor local validado.
+- [x] Preparar resumidor neural local independente, exportador de dataset JSONL, checkpoint seguro e rejeição de candidatos que não superem o baseline.
 
 ## Fase 5: Personalidade (registro concluído; inferência adiada)
 - [x] Registro auditável de preferências de estilo; tópicos aguardam modelo local.

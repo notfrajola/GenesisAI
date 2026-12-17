@@ -164,6 +164,22 @@ class EpisodicMemoryRecord(BaseModel):
     archived_at: str | None
 
 
+class SemanticMemoryRecord(BaseModel):
+    id: str
+    conversation_id: str
+    summary: str
+    source_episode_ids: list[str]
+    checkpoint_id: str | None
+    policy_version: str
+    archived_at: str | None
+    created_at: str
+    updated_at: str
+
+
+class ConsolidateMemoryRequest(BaseModel):
+    memory_ids: list[str] = Field(min_length=1)
+
+
 class MemoryRetentionEventRecord(BaseModel):
     id: str
     episodic_memory_id: str
@@ -378,6 +394,7 @@ def create_app(
     moral_checkpoint_path: Path | None = None,
     personality_classifier_checkpoint_path: Path | None = None,
     entity_extractor_checkpoint_path: Path | None = None,
+    summarizer_checkpoint_path: Path | None = None,
 ) -> FastAPI:
     configured_checkpoint = checkpoint_path
     if configured_checkpoint is None:
@@ -399,6 +416,11 @@ def create_app(
         configured_path = os.environ.get("GENESIS_ENTITY_EXTRACTOR_CHECKPOINT_PATH")
         if configured_path:
             configured_entity_extractor_checkpoint = Path(configured_path)
+    configured_summarizer_checkpoint = summarizer_checkpoint_path
+    if configured_summarizer_checkpoint is None:
+        configured_path = os.environ.get("GENESIS_SUMMARIZER_CHECKPOINT_PATH")
+        if configured_path:
+            configured_summarizer_checkpoint = Path(configured_path)
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
@@ -513,7 +535,46 @@ def create_app(
                 "Summarizer effects remain disabled until a local summarizer "
                 "is trained and validated."
             )
-        application.state.summarizer_status = "recording_only"
+        application.state.summarizer_model = None
+        application.state.summarizer_status = "untrained"
+        if configured_summarizer_checkpoint is not None:
+            if not summarizer_settings.independent_model:
+                raise ValueError("The summarizer must remain independent.")
+            if summarizer_settings.can_consolidate_memories:
+                raise ValueError(
+                    "The summarizer must not consolidate memories automatically."
+                )
+            import torch
+
+            from genesis.core.neural_network import GenesisNetwork
+            from genesis.memory.checkpoints import load_summarizer_checkpoint
+            from genesis.memory.constants import SUMMARIZER_VALIDATION_SUITE
+
+            summarizer_model = GenesisNetwork().to(
+                torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+            ).eval()
+            summarizer_metadata = load_summarizer_checkpoint(
+                summarizer_model,
+                configured_summarizer_checkpoint,
+            )
+            summarizer_evaluation = summarizer_metadata.evaluation
+            baseline = summarizer_evaluation.get("baseline_validation_score")
+            candidate = summarizer_evaluation.get("candidate_validation_score")
+            if (
+                summarizer_evaluation.get("suite") != SUMMARIZER_VALIDATION_SUITE
+                or not _is_numeric_score(baseline)
+                or not _is_numeric_score(candidate)
+                or candidate <= baseline
+            ):
+                raise ValueError(
+                    "Summarizer requires a checkpoint that beat the grouped "
+                    "extractive baseline."
+                )
+            application.state.summarizer_model = summarizer_model
+            application.state.summarizer_status = "ready"
+            application.state.summarizer_checkpoint_id = str(
+                configured_summarizer_checkpoint
+            )
         moral_enabled = load_moral_enabled()
         if configured_checkpoint is not None:
             import torch
@@ -581,6 +642,8 @@ def create_app(
     application.state.moral_model = None
     application.state.personality_status = "recording_only"
     application.state.summarizer_status = "recording_only"
+    application.state.summarizer_model = None
+    application.state.summarizer_checkpoint_id = None
     application.state.personality_classifier_status = "untrained"
     application.state.personality_classifier_model = None
     application.state.entity_extractor_status = "untrained"
@@ -838,6 +901,94 @@ def create_app(
         if memory is None:
             raise HTTPException(status_code=404, detail="Memória episódica não encontrada.")
         return memory
+
+    @application.post(
+        "/api/memory/consolidate",
+        response_model=SemanticMemoryRecord,
+    )
+    async def consolidate_episodic_memories(
+        request: ConsolidateMemoryRequest,
+        request_obj: Request,
+        store: Annotated[ConversationStore, Depends(get_store)],
+    ) -> dict[str, object]:
+        if request_obj.app.state.summarizer_status != "ready":
+            raise HTTPException(
+                status_code=503,
+                detail="Resumidor local não está pronto ou validado.",
+            )
+        settings = load_summarizer_settings()
+        if not settings.enabled or not settings.can_consolidate_memories:
+            raise HTTPException(
+                status_code=409,
+                detail="Consolidação automática não está habilitada.",
+            )
+        memories = store.list_episodic_memories(
+            limit=500,
+            include_archived=True,
+        )
+        by_id = {str(memory["id"]): str(memory["content"]) for memory in memories}
+        missing = [memory_id for memory_id in request.memory_ids if memory_id not in by_id]
+        if missing:
+            raise HTTPException(
+                status_code=404,
+                detail="Uma ou mais memórias episódicas não foram encontradas.",
+            )
+        source = "\n".join(by_id[memory_id] for memory_id in request.memory_ids)
+        from genesis.memory.training import generate_summary
+
+        summary = generate_summary(
+            request_obj.app.state.summarizer_model,
+            source,
+        )
+        if not summary.strip():
+            raise HTTPException(
+                status_code=422,
+                detail="O resumidor não produziu um resumo válido.",
+            )
+        try:
+            result = store.consolidate_episodic_memories(
+                request.memory_ids,
+                summary=summary,
+                checkpoint_id=request_obj.app.state.summarizer_checkpoint_id,
+            )
+        except ValueError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+        if result is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Uma ou mais memórias episódicas não estão ativos.",
+            )
+        return result
+
+    @application.get(
+        "/api/semantic-memories",
+        response_model=list[SemanticMemoryRecord],
+    )
+    async def list_semantic_memories(
+        store: Annotated[ConversationStore, Depends(get_store)],
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> list[dict[str, object]]:
+        return store.list_semantic_memories(limit=limit, offset=offset)
+
+    @application.post(
+        "/api/semantic-memories/{semantic_id}/restore",
+        response_model=SemanticMemoryRecord,
+    )
+    async def restore_semantic_memory(
+        semantic_id: str,
+        store: Annotated[ConversationStore, Depends(get_store)],
+    ) -> dict[str, object]:
+        try:
+            result = store.restore_semantic_memory(semantic_id)
+        except EpisodicMemoryStateError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+        if result is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Memória semântica não encontrada.",
+            )
+        return result
 
     @application.put(
         "/api/episodic-memories/{memory_id}/moral-assessment",

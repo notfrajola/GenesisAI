@@ -41,6 +41,9 @@ Base local: `http://127.0.0.1:8765`
 | `GET` | `/api/preference-events?limit=100&offset=0` | Consulta a trilha de auditoria de priors e avaliações explícitas. |
 | `PUT` | `/api/preferences/{id}/inference` | Registra uma inferência candidata 1–4 e confiança 0–1; não altera a preferência. |
 | `GET` | `/api/personality-inference-signals?limit=100&offset=0` | Lista decisões auditáveis de inércia/histerese. |
+| `POST` | `/api/memory/consolidate` | Consolida episódios usando resumidor validado; arquivamento reversível. |
+| `GET` | `/api/semantic-memories?limit=100&offset=0` | Lista memórias semânticas consolidadas. |
+| `POST` | `/api/semantic-memories/{id}/restore` | Reverte uma consolidação e reativa as origens. |
 | `PUT` | `/api/evolution/proposals` | Cria proposta de expansão/poda; exige checkpoint baseline e validação comparativa para ficar proposta. |
 | `GET` | `/api/evolution/proposals?limit=100&offset=0` | Lista propostas estruturais e estado da timeline. |
 | `PUT` | `/api/evolution/proposals/{id}/decision` | Aceita, rejeita ou marca rollback; não altera pesos ou código. |

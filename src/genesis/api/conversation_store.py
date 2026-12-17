@@ -365,6 +365,33 @@ class ConversationStore:
                 );
                 CREATE INDEX IF NOT EXISTS evolution_proposals_status_created
                     ON evolution_proposals(status, created_at DESC);
+                CREATE TABLE IF NOT EXISTS semantic_memories (
+                    id TEXT PRIMARY KEY,
+                    conversation_id TEXT REFERENCES conversations(id),
+                    summary TEXT NOT NULL,
+                    source_episode_ids TEXT NOT NULL,
+                    checkpoint_id TEXT,
+                    policy_version TEXT NOT NULL,
+                    archived_at TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS semantic_memories_conversation_created
+                    ON semantic_memories(conversation_id, created_at DESC);
+                CREATE TABLE IF NOT EXISTS consolidation_events (
+                    id TEXT PRIMARY KEY,
+                    semantic_memory_id TEXT NOT NULL
+                        REFERENCES semantic_memories(id),
+                    action TEXT NOT NULL CHECK (
+                        action IN ('consolidated', 'restored', 'archived')
+                    ),
+                    policy_version TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    actor TEXT NOT NULL CHECK (actor IN ('user', 'validated_summarizer')),
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS consolidation_events_created
+                    ON consolidation_events(created_at DESC);
                 """
             )
             episodic_columns = {
@@ -1619,6 +1646,180 @@ class ConversationStore:
                 (limit, offset),
             ).fetchall()
         return [dict(row) for row in rows]
+
+    def consolidate_episodic_memories(
+        self,
+        memory_ids: list[str],
+        *,
+        summary: str,
+        checkpoint_id: str | None,
+    ) -> dict[str, object] | None:
+        if (
+            not isinstance(memory_ids, list)
+            or not memory_ids
+            or any(not isinstance(memory_id, str) or not memory_id for memory_id in memory_ids)
+        ):
+            raise ValueError("memory_ids must contain at least one memory ID.")
+        if len(set(memory_ids)) != len(memory_ids):
+            raise ValueError("memory_ids must not contain duplicates.")
+        if not isinstance(summary, str) or not summary.strip():
+            raise ValueError("summary must be nonempty text.")
+        if checkpoint_id is not None and (
+            not isinstance(checkpoint_id, str) or not checkpoint_id
+        ):
+            raise ValueError("checkpoint_id must be nonempty text or null.")
+        now = self._now()
+        semantic_id = str(uuid4())
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            placeholders = ",".join("?" for _ in memory_ids)
+            rows = connection.execute(
+                f"""
+                SELECT id, conversation_id
+                FROM episodic_memories
+                WHERE id IN ({placeholders}) AND archived_at IS NULL
+                """,
+                tuple(memory_ids),
+            ).fetchall()
+            if len(rows) != len(memory_ids):
+                return None
+            conversation_ids = {str(row["conversation_id"]) for row in rows}
+            if len(conversation_ids) != 1:
+                raise ValueError("Consolidation requires memories from one conversation.")
+            conversation_id = next(iter(conversation_ids))
+            connection.execute(
+                """
+                INSERT INTO semantic_memories (
+                    id, conversation_id, summary, source_episode_ids,
+                    checkpoint_id, policy_version, archived_at, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, 'consolidation_v1', NULL, ?, ?)
+                """,
+                (
+                    semantic_id,
+                    conversation_id,
+                    summary.strip(),
+                    json.dumps(sorted(memory_ids), separators=(",", ":")),
+                    checkpoint_id,
+                    now,
+                    now,
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO consolidation_events (
+                    id, semantic_memory_id, action, policy_version, reason, actor,
+                    created_at
+                ) VALUES (?, ?, 'consolidated', 'consolidation_v1',
+                          'validated_summarizer_request', 'validated_summarizer', ?)
+                """,
+                (str(uuid4()), semantic_id, now),
+            )
+            for memory_id in memory_ids:
+                connection.execute(
+                    "UPDATE episodic_memories SET archived_at = ? WHERE id = ?",
+                    (now, memory_id),
+                )
+                connection.execute(
+                    """
+                    INSERT INTO memory_retention_events (
+                        id, episodic_memory_id, action, policy_version,
+                        reason, actor, created_at
+                    ) VALUES (?, ?, 'archived', 'consolidation_v1',
+                              'consolidated_semantic_memory', 'retention_policy', ?)
+                    """,
+                    (str(uuid4()), memory_id, now),
+                )
+            record = connection.execute(
+                """
+                SELECT id, conversation_id, summary, source_episode_ids,
+                       checkpoint_id, policy_version, archived_at, created_at, updated_at
+                FROM semantic_memories WHERE id = ?
+                """,
+                (semantic_id,),
+            ).fetchone()
+        result = dict(record)
+        result["source_episode_ids"] = json.loads(str(result["source_episode_ids"]))
+        return result
+
+    def list_semantic_memories(
+        self, *, limit: int = 100, offset: int = 0
+    ) -> list[dict[str, object]]:
+        if type(limit) is not int or not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500.")
+        if type(offset) is not int or offset < 0:
+            raise ValueError("offset must be a nonnegative integer.")
+        with self._connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT id, conversation_id, summary, source_episode_ids,
+                       checkpoint_id, policy_version, archived_at, created_at, updated_at
+                FROM semantic_memories
+                WHERE archived_at IS NULL
+                ORDER BY created_at DESC, id DESC
+                LIMIT ? OFFSET ?
+                """,
+                (limit, offset),
+            ).fetchall()
+        results = []
+        for row in rows:
+            record = dict(row)
+            record["source_episode_ids"] = json.loads(str(record["source_episode_ids"]))
+            results.append(record)
+        return results
+
+    def restore_semantic_memory(self, semantic_id: str) -> dict[str, object] | None:
+        now = self._now()
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT * FROM semantic_memories WHERE id = ?",
+                (semantic_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            if row["archived_at"] is not None:
+                raise EpisodicMemoryStateError("Semantic memory is already archived.")
+            source_ids = json.loads(str(row["source_episode_ids"]))
+            connection.execute(
+                "UPDATE semantic_memories SET archived_at = ? WHERE id = ?",
+                (now, semantic_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO consolidation_events (
+                    id, semantic_memory_id, action, policy_version, reason, actor,
+                    created_at
+                ) VALUES (?, ?, 'restored', 'consolidation_v1',
+                          'user_requested_reverse_consolidation', 'user', ?)
+                """,
+                (str(uuid4()), semantic_id, now),
+            )
+            for memory_id in source_ids:
+                connection.execute(
+                    "UPDATE episodic_memories SET archived_at = NULL WHERE id = ?",
+                    (memory_id,),
+                )
+                connection.execute(
+                    """
+                    INSERT INTO memory_retention_events (
+                        id, episodic_memory_id, action, policy_version,
+                        reason, actor, created_at
+                    ) VALUES (?, ?, 'restored', 'consolidation_v1',
+                              'reverse_consolidation', 'user', ?)
+                    """,
+                    (str(uuid4()), memory_id, now),
+                )
+            record = connection.execute(
+                """
+                SELECT id, conversation_id, summary, source_episode_ids,
+                       checkpoint_id, policy_version, archived_at, created_at, updated_at
+                FROM semantic_memories WHERE id = ?
+                """,
+                (semantic_id,),
+            ).fetchone()
+        result = dict(record)
+        result["source_episode_ids"] = json.loads(str(result["source_episode_ids"]))
+        return result
 
     def restore_episodic_memory(
         self, memory_id: str

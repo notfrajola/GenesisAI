@@ -348,6 +348,9 @@ não use IDs de memória ou texto como chave. Prepare pelo menos 20 exemplos em
 
 ```powershell
 $env:PYTHONPATH = (Resolve-Path .\src).Path
+.\.venv\Scripts\python.exe .\scripts\export_summarizer_dataset.py `
+  --database .\data\genesis.sqlite3 `
+  --output .\.venv\summarizer-dataset.jsonl
 .\.venv\Scripts\python.exe .\scripts\train_summarizer_candidate.py `
   --dataset .\.venv\summarizer-dataset.jsonl `
   --candidate .\.venv\summarizer-candidate.pt

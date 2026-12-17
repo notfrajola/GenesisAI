@@ -95,3 +95,51 @@ def test_summarizer_checkpoint_does_not_overwrite(tmp_path) -> None:
             seed=2,
             evaluation={"suite": "grouped-byte-summary-v1"},
         )
+
+
+def test_consolidation_archives_sources_and_restores_them(tmp_path) -> None:
+    from genesis.api.conversation_store import ConversationStore
+
+    store = ConversationStore(tmp_path / "consolidation.sqlite3")
+    conversation = store.create_conversation("Consolidação")
+    first = store.add_user_message(conversation["id"], "Primeiro fato")
+    second = store.add_user_message(conversation["id"], "Segundo fato")
+    assert first is not None
+    assert second is not None
+    first_memory = store.list_episodic_memories(limit=10)[1]
+    second_memory = store.list_episodic_memories(limit=10)[0]
+
+    consolidated = store.consolidate_episodic_memories(
+        [first_memory["id"], second_memory["id"]],
+        summary="Resumo consolidado dos dois fatos.",
+        checkpoint_id=".venv/summarizer.pt",
+    )
+    assert consolidated is not None
+    assert consolidated["summary"] == "Resumo consolidado dos dois fatos."
+    assert consolidated["checkpoint_id"] == ".venv/summarizer.pt"
+    assert store.episodic_memory_stats()["items"] == 0
+    assert store.episodic_memory_stats()["archived_items"] == 2
+    assert len(store.list_semantic_memories()) == 1
+
+    restored = store.restore_semantic_memory(str(consolidated["id"]))
+    assert restored is not None
+    assert restored["archived_at"] is not None
+    assert store.episodic_memory_stats()["items"] == 2
+    assert store.list_semantic_memories() == []
+
+
+def test_consolidation_api_is_blocked_until_summarizer_is_ready(tmp_path) -> None:
+    from fastapi.testclient import TestClient
+
+    from genesis.api.main import create_app
+
+    app = create_app(tmp_path / "consolidation-api.sqlite3")
+    with TestClient(app) as client:
+        status = client.get("/api/status").json()
+        assert status["summarizer_status"] == "untrained"
+        response = client.post(
+            "/api/memory/consolidate",
+            json={"memory_ids": ["missing"]},
+        )
+        assert response.status_code == 503
+        assert "não está pronto" in response.json()["detail"]
