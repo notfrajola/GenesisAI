@@ -1,0 +1,96 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from genesis.api.main import create_app
+from genesis.core.configuration import PersonalitySettings
+
+
+def test_style_preference_api_keeps_random_priors_latent_and_audited(
+    tmp_path,
+) -> None:
+    app = create_app(tmp_path / "preferences-api.sqlite3")
+    with TestClient(app) as client:
+        assert client.get("/api/status").json()["personality_status"] == "recording_only"
+
+        created = client.put(
+            "/api/preferences/style",
+            json={"key": "  concise   answers "},
+        )
+        assert created.status_code == 200
+        preference = created.json()
+        assert preference["preference_key"] == "concise answers"
+        assert preference["scope"] == "interaction_style"
+        assert preference["state"] == "latent"
+        assert preference["source"] == "seeded_prior"
+        assert preference["initial_value"] == preference["value"]
+        assert 1 <= preference["value"] <= 4
+
+        duplicate = client.put(
+            "/api/preferences/style", json={"key": "CONCISE ANSWERS"}
+        )
+        assert duplicate.json()["id"] == preference["id"]
+        assert len(client.get("/api/preference-events").json()) == 1
+
+        rated = client.put(
+            f"/api/preferences/{preference['id']}/rating", json={"value": 4}
+        )
+        assert rated.status_code == 200
+        assert rated.json()["state"] == "explicit"
+        assert rated.json()["source"] == "explicit_feedback"
+        audit = client.get("/api/preference-events").json()
+        assert len(audit) == 2
+        explicit_event = next(event for event in audit if event["state"] == "explicit")
+        assert explicit_event["previous_state"] == "latent"
+
+        assert (
+            client.put(
+                f"/api/preferences/{preference['id']}/rating",
+                json={"value": 5},
+            ).status_code
+            == 422
+        )
+        assert (
+            client.put(
+                "/api/preferences/style", json={"key": "   "}
+            ).status_code
+            == 422
+        )
+
+        summary = client.get("/api/dashboard/summary").json()
+        assert summary["activity"]["preferences"] == 1
+        assert summary["personality"] == {
+            "status": "recording_only",
+            "enabled": False,
+            "registered_preferences": 1,
+            "explicit_preferences": 1,
+            "topics_enabled": False,
+            "random_priors_active": False,
+        }
+
+        conversation = client.post("/api/conversations", json={}).json()
+        message = client.post(
+            f"/api/conversations/{conversation['id']}/messages",
+            json={"content": "Please answer concisely."},
+        ).json()
+        assert message["generation"]["status"] == "disabled"
+
+
+def test_personality_cannot_be_enabled_before_classifier_validation(
+    tmp_path, monkeypatch
+) -> None:
+    import genesis.api.main as api_module
+
+    monkeypatch.setattr(
+        api_module,
+        "load_personality_settings",
+        lambda: PersonalitySettings(
+            enabled=True,
+            preference_scale_min=1,
+            preference_scale_max=4,
+            high_inertia=True,
+        ),
+    )
+    app = create_app(tmp_path / "personality-disabled.sqlite3")
+
+    with pytest.raises(ValueError, match="classifier is trained and validated"), TestClient(app):
+        pass

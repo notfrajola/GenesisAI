@@ -25,6 +25,14 @@ class GenesisConfig:
             raise ValueError("width must be divisible by heads")
 
 
+@dataclass(frozen=True, slots=True)
+class PersonalitySettings:
+    enabled: bool
+    preference_scale_min: int
+    preference_scale_max: int
+    high_inertia: bool
+
+
 def load_model_config(path: Path | None = None) -> GenesisConfig:
     config_path = path or DEFAULT_CONFIG_PATH
     document = _read_configuration(config_path)
@@ -102,6 +110,30 @@ def load_moral_enabled(path: Path | None = None) -> bool:
     if can_delete is not False:
         raise ValueError("The Moral model must not be allowed to delete memories.")
     return enabled
+
+
+def load_personality_settings(path: Path | None = None) -> PersonalitySettings:
+    config_path = path or DEFAULT_CONFIG_PATH
+    document = _read_configuration(config_path)
+    personality = document.get("personality")
+    if not isinstance(personality, dict):
+        raise TypeError(f"Expected a personality mapping in {config_path}.")
+    enabled = personality.get("enabled")
+    scale_min = personality.get("preference_scale_min")
+    scale_max = personality.get("preference_scale_max")
+    high_inertia = personality.get("high_inertia")
+    if type(enabled) is not bool:
+        raise TypeError("personality.enabled must be a boolean.")
+    if type(high_inertia) is not bool:
+        raise TypeError("personality.high_inertia must be a boolean.")
+    if (
+        type(scale_min) is not int
+        or type(scale_max) is not int
+        or scale_min != 1
+        or scale_max != 4
+    ):
+        raise ValueError("personality preference scale must remain 1 through 4.")
+    return PersonalitySettings(enabled, scale_min, scale_max, high_inertia)
 
 
 def _read_configuration(path: Path) -> dict[str, object]:

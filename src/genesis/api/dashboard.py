@@ -135,6 +135,11 @@ def build_dashboard_snapshot(
         if conversation_store is not None
         else {"assessed_memories": None, "feedback_events": None}
     )
+    preference_stats = (
+        conversation_store.preference_stats()
+        if conversation_store is not None
+        else {"items": None, "explicit_items": None}
+    )
     if conversation_store is None:
         episodic_memory_status = "unavailable"
     elif conversation_store.episodic_memory_enabled:
@@ -209,10 +214,18 @@ def build_dashboard_snapshot(
             "independent_model": True,
             "can_delete_memories": False,
         },
+        "personality": {
+            "status": "recording_only",
+            "enabled": False,
+            "registered_preferences": preference_stats["items"],
+            "explicit_preferences": preference_stats["explicit_items"],
+            "topics_enabled": False,
+            "random_priors_active": False,
+        },
         "activity": {
             "conversations": len(conversations) if conversations is not None else None,
             "moral_decisions": None,
-            "preferences": None,
+            "preferences": preference_stats["items"],
             "timeline": timeline,
         },
     }

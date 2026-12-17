@@ -20,7 +20,7 @@ Base local: `http://127.0.0.1:8765`
 
 | Método | Rota | Uso |
 |---|---|---|
-| `GET` | `/api/status` | Informa estado de geração, treinamento e avaliador Moral (`untrained` ou `ready`). |
+| `GET` | `/api/status` | Informa estado de geração, treinamento, Moral e personalidade (`recording_only`). |
 | `GET` | `/api/conversations` | Lista conversas, ordenadas por criação. |
 | `POST` | `/api/conversations` | Cria conversa. Corpo: `{"title":"Chat 1"}`; título é opcional. |
 | `GET` | `/api/conversations/{id}` | Lê conversa, mensagens e correções registradas. |
@@ -35,6 +35,10 @@ Base local: `http://127.0.0.1:8765`
 | `PUT` | `/api/episodic-memories/{id}/moral-assessment` | Registra avaliação humana. Corpo: `{"retention_priority":65,"sensitive":true}`. |
 | `GET` | `/api/episodic-memories/{id}/moral-priority` | Solicita uma recomendação; retorna `503` até existir checkpoint treinado e validado. |
 | `GET` | `/api/moral-feedback-events?limit=100&offset=0` | Consulta auditoria das avaliações e alterações humanas. |
+| `GET` | `/api/preferences?limit=100&offset=0` | Lista preferências de estilo e estado do prior (`latent` ou `explicit`). |
+| `PUT` | `/api/preferences/style` | Registra/idempotentemente obtém uma chave de estilo. Corpo: `{"key":"respostas concisas"}`. |
+| `PUT` | `/api/preferences/{id}/rating` | Registra avaliação humana 1–4. Corpo: `{"value":4}`. |
+| `GET` | `/api/preference-events?limit=100&offset=0` | Consulta a trilha de auditoria de priors e avaliações explícitas. |
 | `GET` | `/` | Abre o dashboard visual local. |
 | `GET` | `/api/dashboard/summary` | Retorna métricas disponíveis e o estado dos componentes. |
 | `WS` | `/ws/dashboard` | Envia uma atualização do resumo a cada solicitação `refresh` do cliente. |
@@ -100,6 +104,23 @@ Para carregar um candidato validado, habilite `moral.enabled: true` em
 local do arquivo. O servidor recusa checkpoints que não indiquem validação
 agrupada aprovada ou que contrariem a configuração de independência e não
 exclusão.
+
+## Registry de preferências de estilo
+
+`PUT /api/preferences/style` registra uma chave de estilo definida pelo usuário,
+como `respostas concisas`. A mesma chave, ignorando caixa e espaços repetidos,
+é idempotente. Um prior de 1 a 4 é derivado de uma seed aleatória criada e
+persistida por banco SQLite; o registro contém a seed, o valor inicial e o
+estado `latent`. A escala representa aversão forte (1) a preferência forte
+(4). Uma avaliação humana por `PUT /api/preferences/{id}/rating` muda o estado
+para `explicit`; cada mudança fica em `/api/preference-events`.
+
+Esses valores são somente dados: priors latentes e avaliações explícitas não
+são injetados no prompt e não alteram respostas. A API ainda não infere
+preferências automaticamente, não descobre tópicos e não implementa
+inércia/histerese. O classificador local escolhido para essas funções ainda
+precisa de rótulos e validação. `personality.enabled` deve permanecer `false`;
+a API recusa inicialização se for ativado sem o classificador validado.
 
 Ao abrir a seção Conversas pela primeira vez, o dashboard reutiliza as duas primeiras conversas existentes e cria as que faltarem, com os títulos `Chat 1` e `Chat 2`. A interface mantém os dois históricos separados.
 

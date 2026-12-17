@@ -32,6 +32,7 @@ from genesis.core.configuration import (
     load_episodic_memory_enabled,
     load_model_config,
     load_moral_enabled,
+    load_personality_settings,
     load_replay_buffer_size,
 )
 from genesis.moral.constants import (
@@ -205,6 +206,46 @@ class MoralPriorityRecord(BaseModel):
     action_taken: Literal[False]
 
 
+class StylePreferenceCreate(BaseModel):
+    key: str = Field(min_length=1, max_length=120)
+
+    @field_validator("key")
+    @classmethod
+    def key_must_not_be_blank(cls, value: str) -> str:
+        normalized = " ".join(value.split())
+        if not normalized:
+            raise ValueError("A preferência precisa de um nome.")
+        return normalized
+
+
+class StylePreferenceRating(BaseModel):
+    value: int = Field(strict=True, ge=1, le=4)
+
+
+class StylePreferenceRecord(BaseModel):
+    id: str
+    preference_key: str
+    scope: Literal["interaction_style"]
+    initial_value: int = Field(ge=1, le=4)
+    value: int = Field(ge=1, le=4)
+    state: Literal["latent", "explicit"]
+    seed: int
+    source: Literal["seeded_prior", "explicit_feedback"]
+    created_at: str
+    updated_at: str
+
+
+class PreferenceEventRecord(BaseModel):
+    id: str
+    preference_id: str
+    previous_value: int | None
+    value: int
+    previous_state: Literal["latent", "explicit"] | None
+    state: Literal["latent", "explicit"]
+    source: Literal["seeded_prior", "explicit_feedback"]
+    created_at: str
+
+
 class TrainingEventDecision(BaseModel):
     decision: Literal["approved", "rejected"]
 
@@ -292,6 +333,13 @@ def create_app(
         application.state.generation_model = None
         application.state.generation_device = None
         application.state.moral_model = None
+        personality_settings = load_personality_settings()
+        if personality_settings.enabled:
+            raise ValueError(
+                "Personality effects remain disabled until a local preference "
+                "classifier is trained and validated."
+            )
+        application.state.personality_status = "recording_only"
         moral_enabled = load_moral_enabled()
         if configured_checkpoint is not None:
             import torch
@@ -357,6 +405,7 @@ def create_app(
     application.state.generation_model = None
     application.state.generation_device = None
     application.state.moral_model = None
+    application.state.personality_status = "recording_only"
     application.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     def get_store(request: Request) -> ConversationStore:
@@ -377,6 +426,7 @@ def create_app(
             "moral_evaluator_status": (
                 "ready" if request.app.state.moral_model is not None else "untrained"
             ),
+            "personality_status": request.app.state.personality_status,
         }
 
     @application.get("/api/status")
@@ -388,6 +438,7 @@ def create_app(
             "moral_evaluator_status": (
                 "ready" if request.app.state.moral_model is not None else "untrained"
             ),
+            "personality_status": request.app.state.personality_status,
         }
 
     @application.get("/api/dashboard/summary")
@@ -690,6 +741,56 @@ def create_app(
         offset: Annotated[int, Query(ge=0)] = 0,
     ) -> list[dict[str, object]]:
         return store.list_moral_feedback_events(limit=limit, offset=offset)
+
+    @application.get(
+        "/api/preferences",
+        response_model=list[StylePreferenceRecord],
+    )
+    async def list_preferences(
+        store: Annotated[ConversationStore, Depends(get_store)],
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> list[dict[str, object]]:
+        return store.list_preferences(limit=limit, offset=offset)
+
+    @application.put(
+        "/api/preferences/style",
+        response_model=StylePreferenceRecord,
+    )
+    async def register_style_preference(
+        request: StylePreferenceCreate,
+        store: Annotated[ConversationStore, Depends(get_store)],
+    ) -> dict[str, object]:
+        return store.register_style_preference(request.key)
+
+    @application.put(
+        "/api/preferences/{preference_id}/rating",
+        response_model=StylePreferenceRecord,
+    )
+    async def rate_style_preference(
+        preference_id: str,
+        request: StylePreferenceRating,
+        store: Annotated[ConversationStore, Depends(get_store)],
+    ) -> dict[str, object]:
+        preference = store.set_style_preference_rating(
+            preference_id, value=request.value
+        )
+        if preference is None:
+            raise HTTPException(
+                status_code=404, detail="Preferência não encontrada."
+            )
+        return preference
+
+    @application.get(
+        "/api/preference-events",
+        response_model=list[PreferenceEventRecord],
+    )
+    async def list_preference_events(
+        store: Annotated[ConversationStore, Depends(get_store)],
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> list[dict[str, object]]:
+        return store.list_preference_events(limit=limit, offset=offset)
 
     @application.get(
         "/api/memory-retention-events",

@@ -28,7 +28,7 @@ O avaliador permanece indisponível até haver ao menos 20 avaliações em 10 gr
 Mesmo carregado, Moral somente recomenda uma pontuação. Não pode apagar ou arquivar memórias, iniciar treinamento do Genesis, alterar seus pesos nem tomar decisões automáticas. A configuração mantém `can_delete_memories: false`; o usuário precisa habilitar `moral.enabled` e apontar `GENESIS_MORAL_CHECKPOINT_PATH` para um checkpoint local validado.
 
 ### Personality Engine
-Mantém preferências separadas de competência factual. Preferências iniciais podem ser sorteadas em escala de 1 a 4 para tópicos ainda não encontrados, com seed persistida, registro de origem e alta inércia. Uma preferência não pode bloquear a análise de fatos ou a execução de tarefas.
+Mantém uma registry separada de fatos. Nesta etapa, registra apenas chaves de estilo de interação informadas pelo usuário; cada chave recebe um prior determinístico 1–4 a partir de uma seed aleatória persistida no SQLite. A escala significa aversão forte (1) a preferência forte (4). Priors ficam latentes; avaliações explícitas são auditadas, mas nenhum valor afeta respostas. Tópicos, descoberta automática, classificador e inércia/histerese continuam desativados. `personality.enabled` não pode ser ativado antes de um classificador local validado. Preferências nunca podem bloquear fatos ou tarefas.
 
 ### Evolution Engine
 Propõe mudanças estruturais isoladas. Cada proposta deve:

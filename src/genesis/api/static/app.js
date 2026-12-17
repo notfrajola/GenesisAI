@@ -76,7 +76,7 @@ function renderTimeline(events) {
 }
 
 function render(snapshot) {
-  const { core, learning, resources, memory, storage, activity, moral } = snapshot;
+  const { core, learning, resources, memory, storage, activity, moral, personality } = snapshot;
   const { ram, gpu } = resources;
   const updated = new Date(snapshot.updated_at);
 
@@ -150,6 +150,10 @@ function render(snapshot) {
       : "Sem modelo treinado e validado",
   );
   setText("preferences-count", `${formatNumber(activity.preferences)} preferências`);
+  setText(
+    "personality-status",
+    personality.status === "recording_only" ? "REGISTRO APENAS" : personality.status,
+  );
   renderTimeline(activity.timeline);
 }
 

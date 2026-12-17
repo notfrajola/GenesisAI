@@ -6,6 +6,7 @@ from genesis.core.configuration import (
     load_episodic_memory_enabled,
     load_model_config,
     load_moral_enabled,
+    load_personality_settings,
     load_replay_buffer_size,
 )
 from genesis.core.neural_network import GenesisNetwork
@@ -105,3 +106,29 @@ def test_moral_configuration_keeps_model_independent_and_non_destructive(
     )
     with pytest.raises(ValueError, match="must not be allowed to delete"):
         load_moral_enabled(config_path)
+
+
+def test_personality_configuration_validates_latent_scale_and_inertia(
+    tmp_path,
+) -> None:
+    config_path = tmp_path / "personality.yaml"
+    config_path.write_text(
+        "personality:\n"
+        "  enabled: false\n"
+        "  preference_scale_min: 1\n"
+        "  preference_scale_max: 4\n"
+        "  high_inertia: true\n",
+        encoding="utf-8",
+    )
+    assert load_personality_settings() == load_personality_settings(config_path)
+
+    config_path.write_text(
+        "personality:\n"
+        "  enabled: false\n"
+        "  preference_scale_min: 0\n"
+        "  preference_scale_max: 4\n"
+        "  high_inertia: true\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="scale must remain 1 through 4"):
+        load_personality_settings(config_path)

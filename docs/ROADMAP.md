@@ -36,10 +36,11 @@
 - [ ] Consolidação e arquivamento reversível (adiada até existir resumidor local validado; após consolidar, arquivar origens automaticamente, sempre de forma reversível).
 
 ## Fase 5: Personalidade
-- [ ] Registro de preferências.
-- [ ] Inicialização aleatória controlada.
+- [x] Registro auditável de preferências de estilo; tópicos aguardam modelo local.
+- [x] Inicialização aleatória controlada com seed persistida; priors permanecem latentes.
 - [ ] Inércia e histerese.
-- [ ] Separação entre preferências e fatos.
+- [x] Separação entre preferências e fatos.
+- [ ] Classificador local validado para inferência automática e descoberta de tópicos.
 
 ## Fase 6: Evolução estrutural
 - [ ] Experimentos de expansão e poda.

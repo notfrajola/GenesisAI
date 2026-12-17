@@ -223,6 +223,40 @@ checkpoint. A variável pode ser removida para voltar ao modo sem pontuações.
 Mesmo carregado, Moral só recomenda prioridade e sinalização de revisão; não
 arquiva nem apaga memórias e não altera os pesos do Genesis.
 
+## Registry de preferências de estilo
+
+Execute os testes da registry e da configuração local:
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path .\src).Path
+.\.venv\Scripts\python.exe -m pytest -v tests\test_personality_preferences.py tests\test_preferences_api.py tests\test_configuration.py tests\test_dashboard.py
+```
+
+Com a API em execução, registre uma chave de estilo. O prior aleatório usa uma
+seed persistida no SQLite e permanece latente:
+
+```powershell
+$body = @{ key = "respostas concisas" } | ConvertTo-Json
+$preference = Invoke-RestMethod -Method Put `
+  -Uri "http://127.0.0.1:8765/api/preferences/style" `
+  -ContentType "application/json" -Body $body
+$preference
+```
+
+Para registrar uma avaliação humana (1 = forte aversão; 4 = forte preferência)
+e consultar o histórico auditável:
+
+```powershell
+$rating = @{ value = 4 } | ConvertTo-Json
+Invoke-RestMethod -Method Put `
+  -Uri "http://127.0.0.1:8765/api/preferences/$($preference.id)/rating" `
+  -ContentType "application/json" -Body $rating
+Invoke-RestMethod "http://127.0.0.1:8765/api/preference-events"
+```
+
+Os registros não alteram respostas. Inferência automática, tópicos, inércia e
+histerese continuam desativados até haver um classificador local validado.
+
 Após atualizar `main` e instalar as dependências acima:
 
 ```powershell

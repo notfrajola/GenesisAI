@@ -1,11 +1,19 @@
 """SQLite persistence for local conversations and explicit corrections."""
 import hashlib
+import secrets
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
+
+from genesis.personality.preferences import (
+    PREFERENCE_SCALE_MAX,
+    PREFERENCE_SCALE_MIN,
+    normalize_style_preference_key,
+    seeded_style_preference_value,
+)
 
 
 class InvalidCorrectionTarget(ValueError):
@@ -263,6 +271,42 @@ class ConversationStore:
                 );
                 CREATE INDEX IF NOT EXISTS moral_feedback_events_created
                     ON moral_feedback_events(created_at, id);
+                CREATE TABLE IF NOT EXISTS preference_settings (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    seed INTEGER NOT NULL CHECK (seed >= 0)
+                );
+                CREATE TABLE IF NOT EXISTS preferences (
+                    id TEXT PRIMARY KEY,
+                    preference_key TEXT NOT NULL,
+                    normalized_key TEXT NOT NULL UNIQUE,
+                    scope TEXT NOT NULL CHECK (scope = 'interaction_style'),
+                    initial_value INTEGER NOT NULL
+                        CHECK (initial_value BETWEEN 1 AND 4),
+                    value INTEGER NOT NULL CHECK (value BETWEEN 1 AND 4),
+                    state TEXT NOT NULL CHECK (state IN ('latent', 'explicit')),
+                    seed INTEGER NOT NULL CHECK (seed >= 0),
+                    source TEXT NOT NULL
+                        CHECK (source IN ('seeded_prior', 'explicit_feedback')),
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS preferences_scope_updated
+                    ON preferences(scope, updated_at, id);
+                CREATE TABLE IF NOT EXISTS preference_events (
+                    id TEXT PRIMARY KEY,
+                    preference_id TEXT NOT NULL REFERENCES preferences(id),
+                    previous_value INTEGER
+                        CHECK (previous_value BETWEEN 1 AND 4),
+                    value INTEGER NOT NULL CHECK (value BETWEEN 1 AND 4),
+                    previous_state TEXT
+                        CHECK (previous_state IN ('latent', 'explicit')),
+                    state TEXT NOT NULL CHECK (state IN ('latent', 'explicit')),
+                    source TEXT NOT NULL
+                        CHECK (source IN ('seeded_prior', 'explicit_feedback')),
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS preference_events_created
+                    ON preference_events(created_at, id);
                 """
             )
             episodic_columns = {
@@ -272,6 +316,13 @@ class ConversationStore:
             if "archived_at" not in episodic_columns:
                 connection.execute(
                     "ALTER TABLE episodic_memories ADD COLUMN archived_at TEXT"
+                )
+            if connection.execute(
+                "SELECT 1 FROM preference_settings WHERE id = 1"
+            ).fetchone() is None:
+                connection.execute(
+                    "INSERT INTO preference_settings (id, seed) VALUES (1, ?)",
+                    (secrets.randbelow(1 << 63),),
                 )
             self._backfill_training_events(connection)
             self._backfill_replay_buffer(connection)
@@ -837,6 +888,181 @@ class ConversationStore:
             "archived_bytes": row["archived_bytes"],
             "active_limit": self.active_episode_limit,
         }
+
+    def register_style_preference(self, key: str) -> dict[str, object]:
+        display_key, normalized_key = normalize_style_preference_key(key)
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                "SELECT id FROM preferences WHERE normalized_key = ?",
+                (normalized_key,),
+            ).fetchone()
+            if existing is not None:
+                record = self._preference_record(connection, existing["id"])
+                if record is None:
+                    raise RuntimeError("Registered preference disappeared.")
+                return record
+
+            settings = connection.execute(
+                "SELECT seed FROM preference_settings WHERE id = 1"
+            ).fetchone()
+            if settings is None:
+                raise RuntimeError("Preference seed was not initialized.")
+            seed = settings["seed"]
+            initial_value = seeded_style_preference_value(
+                seed,
+                normalized_key,
+                minimum=PREFERENCE_SCALE_MIN,
+                maximum=PREFERENCE_SCALE_MAX,
+            )
+            preference_id = str(uuid4())
+            now = self._now()
+            connection.execute(
+                """
+                INSERT INTO preferences (
+                    id, preference_key, normalized_key, scope, initial_value,
+                    value, state, seed, source, created_at, updated_at
+                ) VALUES (?, ?, ?, 'interaction_style', ?, ?, 'latent', ?,
+                          'seeded_prior', ?, ?)
+                """,
+                (
+                    preference_id,
+                    display_key,
+                    normalized_key,
+                    initial_value,
+                    initial_value,
+                    seed,
+                    now,
+                    now,
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO preference_events (
+                    id, preference_id, previous_value, value, previous_state,
+                    state, source, created_at
+                ) VALUES (?, ?, NULL, ?, NULL, 'latent', 'seeded_prior', ?)
+                """,
+                (str(uuid4()), preference_id, initial_value, now),
+            )
+            record = self._preference_record(connection, preference_id)
+            if record is None:
+                raise RuntimeError("Registered preference could not be read.")
+            return record
+
+    @staticmethod
+    def _preference_record(
+        connection: sqlite3.Connection, preference_id: str
+    ) -> dict[str, object] | None:
+        row = connection.execute(
+            """
+            SELECT id, preference_key, scope, initial_value, value, state, seed,
+                   source, created_at, updated_at
+            FROM preferences WHERE id = ?
+            """,
+            (preference_id,),
+        ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_preferences(
+        self, *, limit: int = 100, offset: int = 0
+    ) -> list[dict[str, object]]:
+        if type(limit) is not int or not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500.")
+        if type(offset) is not int or offset < 0:
+            raise ValueError("offset must be a nonnegative integer.")
+        with self._connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT id, preference_key, scope, initial_value, value, state,
+                       seed, source, created_at, updated_at
+                FROM preferences
+                ORDER BY preference_key COLLATE NOCASE, id
+                LIMIT ? OFFSET ?
+                """,
+                (limit, offset),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def set_style_preference_rating(
+        self, preference_id: str, *, value: int
+    ) -> dict[str, object] | None:
+        if (
+            type(value) is not int
+            or not PREFERENCE_SCALE_MIN <= value <= PREFERENCE_SCALE_MAX
+        ):
+            raise ValueError("Preference rating must be an integer from 1 to 4.")
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            previous = connection.execute(
+                """
+                SELECT value, state FROM preferences WHERE id = ?
+                """,
+                (preference_id,),
+            ).fetchone()
+            if previous is None:
+                return None
+            if previous["value"] == value and previous["state"] == "explicit":
+                return self._preference_record(connection, preference_id)
+
+            now = self._now()
+            connection.execute(
+                """
+                UPDATE preferences
+                SET value = ?, state = 'explicit',
+                    source = 'explicit_feedback', updated_at = ?
+                WHERE id = ?
+                """,
+                (value, now, preference_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO preference_events (
+                    id, preference_id, previous_value, value, previous_state,
+                    state, source, created_at
+                ) VALUES (?, ?, ?, ?, ?, 'explicit', 'explicit_feedback', ?)
+                """,
+                (
+                    str(uuid4()),
+                    preference_id,
+                    previous["value"],
+                    value,
+                    previous["state"],
+                    now,
+                ),
+            )
+            return self._preference_record(connection, preference_id)
+
+    def preference_stats(self) -> dict[str, int]:
+        with self._connection() as connection:
+            row = connection.execute(
+                """
+                SELECT COUNT(*) AS items,
+                       COALESCE(SUM(state = 'explicit'), 0) AS explicit_items
+                FROM preferences
+                """
+            ).fetchone()
+        return dict(row)
+
+    def list_preference_events(
+        self, *, limit: int = 100, offset: int = 0
+    ) -> list[dict[str, object]]:
+        if type(limit) is not int or not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500.")
+        if type(offset) is not int or offset < 0:
+            raise ValueError("offset must be a nonnegative integer.")
+        with self._connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT id, preference_id, previous_value, value, previous_state,
+                       state, source, created_at
+                FROM preference_events
+                ORDER BY created_at DESC, id DESC
+                LIMIT ? OFFSET ?
+                """,
+                (limit, offset),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def set_moral_assessment(
         self, memory_id: str, *, retention_priority: int, sensitive: bool
