@@ -6,11 +6,14 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import cast
 from uuid import uuid4
 
 from genesis.personality.preferences import (
     PREFERENCE_SCALE_MAX,
     PREFERENCE_SCALE_MIN,
+    PersonalitySignal,
+    evaluate_personality_update,
     normalize_style_preference_key,
     seeded_style_preference_value,
 )
@@ -307,6 +310,26 @@ class ConversationStore:
                 );
                 CREATE INDEX IF NOT EXISTS preference_events_created
                     ON preference_events(created_at, id);
+                CREATE TABLE IF NOT EXISTS personality_inference_signals (
+                    id TEXT PRIMARY KEY,
+                    preference_id TEXT NOT NULL REFERENCES preferences(id),
+                    predicted_value INTEGER NOT NULL CHECK (predicted_value BETWEEN 1 AND 4),
+                    confidence REAL NOT NULL CHECK (
+                        confidence >= 0 AND confidence <= 1
+                    ),
+                    classifier_validated INTEGER NOT NULL CHECK (
+                        classifier_validated IN (0, 1)
+                    ),
+                    decision_status TEXT NOT NULL,
+                    consecutive_signals INTEGER NOT NULL CHECK (
+                        consecutive_signals >= 0
+                    ),
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS personality_inference_signals_recent
+                    ON personality_inference_signals(
+                        preference_id, created_at DESC, id DESC
+                    );
                 """
             )
             episodic_columns = {
@@ -492,10 +515,10 @@ class ConversationStore:
                 (conversation_id,),
             ).fetchall()
 
-        corrections_by_message: dict[str, list[dict[str, str | None]]] = {}
+        corrections_by_message: dict[str, list[dict[str, object]]] = {}
         for correction in corrections:
             corrections_by_message.setdefault(correction["message_id"], []).append(
-                {
+                cast(dict[str, object], {
                     "id": correction["id"],
                     "message_id": correction["message_id"],
                     "corrected_content": correction["corrected_content"],
@@ -504,7 +527,7 @@ class ConversationStore:
                     "training_event_id": correction["training_event_id"],
                     "training_event_status": correction["training_event_status"],
                     "replay_buffered": bool(correction["replay_buffered"]),
-                }
+                })
             )
         return {
             **dict(conversation),
@@ -1032,6 +1055,121 @@ class ConversationStore:
                 ),
             )
             return self._preference_record(connection, preference_id)
+
+    def record_personality_inference(
+        self,
+        preference_id: str,
+        *,
+        predicted_value: int,
+        confidence: float,
+        classifier_validated: bool,
+    ) -> dict[str, object] | None:
+        if (
+            type(predicted_value) is not int
+            or not PREFERENCE_SCALE_MIN <= predicted_value <= PREFERENCE_SCALE_MAX
+        ):
+            raise ValueError("predicted_value must be an integer from 1 to 4.")
+        if (
+            type(confidence) not in (int, float)
+            or isinstance(confidence, bool)
+            or not 0 <= confidence <= 1
+        ):
+            raise ValueError("confidence must be a number from 0 to 1.")
+        if type(classifier_validated) is not bool:
+            raise TypeError("classifier_validated must be a boolean.")
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            preference = connection.execute(
+                """
+                SELECT id, value FROM preferences WHERE id = ?
+                """,
+                (preference_id,),
+            ).fetchone()
+            if preference is None:
+                return None
+
+            rows = connection.execute(
+                """
+                SELECT predicted_value, confidence
+                FROM personality_inference_signals
+                WHERE preference_id = ? AND classifier_validated = 1
+                ORDER BY created_at DESC, id DESC
+                LIMIT 10
+                """,
+                (preference_id,),
+            ).fetchall()
+            recent_signals = [
+                PersonalitySignal(
+                    predicted_value=int(row["predicted_value"]),
+                    confidence=float(row["confidence"]),
+                )
+                for row in reversed(rows)
+            ]
+            recent_signals.append(
+                PersonalitySignal(
+                    predicted_value=predicted_value,
+                    confidence=float(confidence),
+                )
+            )
+            decision = evaluate_personality_update(
+                int(preference["value"]),
+                recent_signals,
+                classifier_validated=classifier_validated,
+            )
+            now = self._now()
+            connection.execute(
+                """
+                INSERT INTO personality_inference_signals (
+                    id, preference_id, predicted_value, confidence,
+                    classifier_validated, decision_status, consecutive_signals,
+                    created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(uuid4()),
+                    preference_id,
+                    predicted_value,
+                    float(confidence),
+                    1 if classifier_validated else 0,
+                    decision.status,
+                    decision.consecutive_signals,
+                    now,
+                ),
+            )
+            return cast(dict[str, object], {
+                "preference_id": preference_id,
+                "predicted_value": predicted_value,
+                "confidence": float(confidence),
+                "classifier_validated": classifier_validated,
+                "status": decision.status,
+                "eligible_value": (
+                    decision.predicted_value
+                    if decision.status == "eligible"
+                    else None
+                ),
+                "consecutive_signals": decision.consecutive_signals,
+            })
+
+    def list_personality_inference_signals(
+        self, *, limit: int = 100, offset: int = 0
+    ) -> list[dict[str, object]]:
+        if type(limit) is not int or not 1 <= limit <= 500:
+            raise ValueError("limit must be an integer between 1 and 500.")
+        if type(offset) is not int or offset < 0:
+            raise ValueError("offset must be a nonnegative integer.")
+        with self._connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT id, preference_id, predicted_value, confidence,
+                       classifier_validated, decision_status,
+                       consecutive_signals, created_at
+                FROM personality_inference_signals
+                ORDER BY created_at DESC, id DESC
+                LIMIT ? OFFSET ?
+                """,
+                (limit, offset),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def preference_stats(self) -> dict[str, int]:
         with self._connection() as connection:

@@ -2,6 +2,8 @@ import pytest
 
 from genesis.api.conversation_store import ConversationStore
 from genesis.personality.preferences import (
+    PersonalitySignal,
+    evaluate_personality_update,
     normalize_style_preference_key,
     seeded_style_preference_value,
 )
@@ -64,3 +66,54 @@ def test_style_preference_keys_and_seed_values_are_validated() -> None:
         normalize_style_preference_key("x" * 121)
     with pytest.raises(ValueError, match="unsigned 64-bit"):
         seeded_style_preference_value(-1, "concise")
+
+
+def test_inertia_requires_valid_classifier_and_ten_consistent_signals() -> None:
+    blocked = evaluate_personality_update(
+        2,
+        [PersonalitySignal(4, 0.9)],
+        classifier_validated=False,
+    )
+    assert blocked.status == "classifier_not_validated"
+
+    insufficient = evaluate_personality_update(
+        2,
+        [PersonalitySignal(4, 0.9) for _ in range(9)],
+        classifier_validated=True,
+    )
+    assert insufficient.status == "insufficient_signals"
+    assert insufficient.consecutive_signals == 9
+
+    eligible = evaluate_personality_update(
+        2,
+        [PersonalitySignal(4, 0.9) for _ in range(10)],
+        classifier_validated=True,
+    )
+    assert eligible.status == "eligible"
+    assert eligible.predicted_value == 4
+
+
+def test_inertia_rejects_conflict_low_confidence_and_small_margin() -> None:
+    conflicting = evaluate_personality_update(
+        2,
+        [
+            *[PersonalitySignal(4, 0.9) for _ in range(9)],
+            PersonalitySignal(1, 0.9),
+        ],
+        classifier_validated=True,
+    )
+    assert conflicting.status == "insufficient_signals"
+
+    low_confidence = evaluate_personality_update(
+        2,
+        [PersonalitySignal(4, 0.69) for _ in range(10)],
+        classifier_validated=True,
+    )
+    assert low_confidence.status == "insufficient_signals"
+
+    small_margin = evaluate_personality_update(
+        2,
+        [PersonalitySignal(4, 0.89) for _ in range(10)],
+        classifier_validated=True,
+    )
+    assert small_margin.status == "hysteresis_margin_not_met"

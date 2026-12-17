@@ -41,6 +41,7 @@
 - [x] Inicialização aleatória controlada com seed persistida; priors permanecem latentes.
 - [x] Definir limites futuros de inércia/histerese (10 sinais consecutivos, confiança mínima 0,70 e margem 0,20); ainda sem aplicação automática.
 - [ ] Aplicar inércia e histerese somente após validar o classificador local.
+- [x] Implementar política auditável de inércia/histerese (10 sinais, confiança 0,70, margem 0,20); mutação bloqueada sem classificador validado.
 - [x] Separação entre preferências e fatos.
 - [ ] Classificador local validado para inferência automática e descoberta de tópicos (adiado por decisão; requer definição do fluxo de rotulagem).
 - [ ] Infraestrutura do classificador neural local preparada; ativação e inferência bloqueadas até dados rotulados e validação agrupada aprovada.

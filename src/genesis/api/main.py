@@ -249,6 +249,28 @@ class PreferenceEventRecord(BaseModel):
     created_at: str
 
 
+class PersonalityInferenceSignal(BaseModel):
+    predicted_value: int = Field(strict=True, ge=1, le=4)
+    confidence: float = Field(strict=True, ge=0, le=1)
+
+
+class PersonalityInferenceRecord(BaseModel):
+    id: str
+    preference_id: str
+    predicted_value: int
+    confidence: float
+    classifier_validated: bool
+    decision_status: Literal[
+        "classifier_not_validated",
+        "insufficient_signals",
+        "hysteresis_margin_not_met",
+        "no_change",
+        "eligible",
+    ]
+    consecutive_signals: int
+    created_at: str
+
+
 class TrainingEventDecision(BaseModel):
     decision: Literal["approved", "rejected"]
 
@@ -905,6 +927,43 @@ def create_app(
         offset: Annotated[int, Query(ge=0)] = 0,
     ) -> list[dict[str, object]]:
         return store.list_preference_events(limit=limit, offset=offset)
+
+    @application.put(
+        "/api/preferences/{preference_id}/inference",
+    )
+    async def record_personality_inference(
+        preference_id: str,
+        request: PersonalityInferenceSignal,
+        request_obj: Request,
+        store: Annotated[ConversationStore, Depends(get_store)],
+    ) -> dict[str, object]:
+        result = store.record_personality_inference(
+            preference_id,
+            predicted_value=request.predicted_value,
+            confidence=request.confidence,
+            classifier_validated=(
+                request_obj.app.state.personality_classifier_status == "ready"
+            ),
+        )
+        if result is None:
+            raise HTTPException(
+                status_code=404, detail="Preferência não encontrada."
+            )
+        return result
+
+    @application.get(
+        "/api/personality-inference-signals",
+        response_model=list[PersonalityInferenceRecord],
+    )
+    async def list_personality_inference_signals(
+        store: Annotated[ConversationStore, Depends(get_store)],
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> list[dict[str, object]]:
+        return store.list_personality_inference_signals(
+            limit=limit,
+            offset=offset,
+        )
 
     @application.get(
         "/api/memory-retention-events",

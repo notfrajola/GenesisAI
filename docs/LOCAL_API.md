@@ -39,6 +39,8 @@ Base local: `http://127.0.0.1:8765`
 | `PUT` | `/api/preferences/style` | Registra/idempotentemente obtém uma chave de estilo. Corpo: `{"key":"respostas concisas"}`. |
 | `PUT` | `/api/preferences/{id}/rating` | Registra avaliação humana 1–4. Corpo: `{"value":4}`. |
 | `GET` | `/api/preference-events?limit=100&offset=0` | Consulta a trilha de auditoria de priors e avaliações explícitas. |
+| `PUT` | `/api/preferences/{id}/inference` | Registra uma inferência candidata 1–4 e confiança 0–1; não altera a preferência. |
+| `GET` | `/api/personality-inference-signals?limit=100&offset=0` | Lista decisões auditáveis de inércia/histerese. |
 | `GET` | `/` | Abre o dashboard visual local. |
 | `GET` | `/api/dashboard/summary` | Retorna métricas disponíveis e o estado dos componentes. |
 | `WS` | `/ws/dashboard` | Envia uma atualização do resumo a cada solicitação `refresh` do cliente. |

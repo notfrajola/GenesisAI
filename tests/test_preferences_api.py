@@ -163,3 +163,27 @@ def test_entity_extractor_cannot_be_enabled_before_validation(
 
     with pytest.raises(ValueError, match="validated checkpoint"), TestClient(app):
         pass
+
+
+def test_personality_inference_is_audited_and_never_mutates_preference(tmp_path) -> None:
+    app = create_app(tmp_path / "personality-inference.sqlite3")
+    with TestClient(app) as client:
+        preference = client.put(
+            "/api/preferences/style",
+            json={"key": "tone"},
+        ).json()
+        original_value = preference["value"]
+
+        result = client.put(
+            f"/api/preferences/{preference['id']}/inference",
+            json={"predicted_value": 4, "confidence": 0.9},
+        )
+        assert result.status_code == 200
+        assert result.json()["status"] == "classifier_not_validated"
+
+        listed = client.get("/api/personality-inference-signals").json()
+        assert listed[0]["preference_id"] == preference["id"]
+        assert listed[0]["decision_status"] == "classifier_not_validated"
+
+        unchanged = client.get("/api/preferences").json()[0]
+        assert unchanged["value"] == original_value
