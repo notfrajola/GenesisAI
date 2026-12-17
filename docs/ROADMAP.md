@@ -35,13 +35,13 @@
 - [x] Modelo Moral independente (coleta explícita e candidato offline; pontuações bloqueadas até validação).
 - [ ] Consolidação e arquivamento reversível (adiada até existir resumidor local validado; após consolidar, arquivar origens automaticamente, sempre de forma reversível).
 
-## Fase 5: Personalidade
+## Fase 5: Personalidade (registro concluído; inferência adiada)
 - [x] Registro auditável de preferências de estilo; tópicos aguardam modelo local.
 - [x] Inicialização aleatória controlada com seed persistida; priors permanecem latentes.
 - [x] Definir limites futuros de inércia/histerese (10 sinais consecutivos, confiança mínima 0,70 e margem 0,20); ainda sem aplicação automática.
 - [ ] Aplicar inércia e histerese somente após validar o classificador local.
 - [x] Separação entre preferências e fatos.
-- [ ] Classificador local validado para inferência automática e descoberta de tópicos.
+- [ ] Classificador local validado para inferência automática e descoberta de tópicos (adiado por decisão; requer definição do fluxo de rotulagem).
 
 ## Fase 6: Evolução estrutural
 - [ ] Experimentos de expansão e poda.
