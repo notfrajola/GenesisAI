@@ -53,6 +53,8 @@ Propõe mudanças estruturais isoladas. Cada proposta deve:
 A evolução não deve modificar o código-fonte, permissões do sistema, firewall ou mecanismos de segurança.
 As propostas de expansão e poda são configuradas isoladamente e registradas no SQLite com baseline e variante mensuráveis. Nenhuma mudança é aplicada ao código ou aos pesos; aceite ou rollback exigem checkpoint baseline e validação comparativa registrados.
 
+Transferência preservadora é planejada por sobreposição de configuração: contexto, cabeças e multiplicador FF devem permanecer iguais, e apenas largura/camadas podem diferir. O plano registra a faixa de sobreposição e exige checkpoint fonte existente, mas mantém `planned_not_applied` até existir validação funcional aprovada.
+
 ### Dashboard
 Exibir, no mínimo:
 - Parâmetros totais e delta por evento/mensagem.

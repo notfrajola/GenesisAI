@@ -51,6 +51,7 @@
 - [ ] Experimentos de expansão e poda.
 - [x] Infraestrutura segura de propostas de expansão/poda, baseline obrigatório e validação comparativa antes de aceitar.
 - [ ] Transferência preservadora de função quando aplicável.
+- [x] Planejar transferência preservadora por sobreposição de largura/camadas, com checkpoint fonte obrigatório e aplicação bloqueada.
 - [ ] Testes comparativos.
 - [ ] Checkpoints automáticos e rollback.
 
