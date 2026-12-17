@@ -33,6 +33,8 @@ O resumidor é um componente neural independente do Genesis Core e do Moral. Ele
 ### Personality Engine
 Mantém uma registry separada de fatos. Nesta etapa, registra apenas chaves de estilo de interação informadas pelo usuário; cada chave recebe um prior determinístico 1–4 a partir de uma seed aleatória persistida no SQLite. A escala significa aversão forte (1) a preferência forte (4). Priors ficam latentes; avaliações explícitas são auditadas, mas nenhum valor afeta respostas. Os limites reservados para o futuro mecanismo são 10 sinais consecutivos, confiança mínima de 0,70 e margem de histerese de 0,20; não são aplicados enquanto não existir classificador local validado. Tópicos, descoberta automática e classificador continuam desativados. `personality.enabled` não pode ser ativado antes da validação. Preferências nunca podem bloquear fatos ou tarefas.
 
+O classificador local é separado do Genesis Core e usa features de distribuição de bytes e cabeças independentes para estilo 1–4 e tópicos multilabel. O dataset JSONL fica local e usa `group_key` para divisão agrupada. Treino exige pelo menos 20 exemplos em 10 grupos. O checkpoint só pode ser aprovado se melhorar simultaneamente a MAE de estilo e a acurácia de tópicos em relação aos baselines. Nenhuma preferência é aplicada enquanto `personality_classifier.enabled` e `validated` forem falsos.
+
 ### Evolution Engine
 Propõe mudanças estruturais isoladas. Cada proposta deve:
 1. Criar checkpoint.

@@ -6,6 +6,7 @@ from genesis.core.configuration import (
     load_episodic_memory_enabled,
     load_model_config,
     load_moral_enabled,
+    load_personality_classifier_settings,
     load_personality_settings,
     load_replay_buffer_size,
     load_summarizer_settings,
@@ -204,3 +205,29 @@ def test_summarizer_configuration_keeps_model_independent_and_non_consolidating(
     )
     with pytest.raises(ValueError, match="must not consolidate"):
         load_summarizer_settings(config_path)
+
+
+def test_personality_classifier_requires_validated_activation(tmp_path) -> None:
+    config_path = tmp_path / "personality-classifier.yaml"
+    config_path.write_text(
+        "personality_classifier:\n"
+        "  enabled: false\n"
+        "  validated: false\n"
+        "  can_infer_topics: false\n"
+        "  can_infer_style: false\n",
+        encoding="utf-8",
+    )
+    settings = load_personality_classifier_settings(config_path)
+    assert settings.enabled is False
+    assert settings.validated is False
+
+    config_path.write_text(
+        "personality_classifier:\n"
+        "  enabled: true\n"
+        "  validated: false\n"
+        "  can_infer_topics: true\n"
+        "  can_infer_style: true\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="requires validated=true"):
+        load_personality_classifier_settings(config_path)

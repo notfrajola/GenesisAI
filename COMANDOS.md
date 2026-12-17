@@ -259,6 +259,29 @@ consecutivos com confiança mínima de 0,70 e margem de histerese de 0,20.
 Inferência automática, tópicos e aplicação desses limites continuam
 desativados até haver um classificador local validado.
 
+### Preparar o classificador neural local
+
+Crie um dataset JSONL local com um objeto por linha:
+
+```json
+{"group_key":"<64 caracteres hexadecimais>","text":"texto local","style_value":4,"topics":["programacao","explicacao"]}
+```
+
+Cada grupo deve compartilhar o mesmo `group_key` dentro do conjunto. Use pelo
+menos 20 exemplos em 10 grupos distintos. Treine na RTX 4080:
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path .\src).Path
+.\.venv\Scripts\python.exe .\scripts\train_personality_classifier.py `
+  --dataset .\.venv\personality-dataset.jsonl `
+  --candidate .\.venv\personality-classifier-candidate.pt
+```
+
+O candidato só recebe checkpoint se superar simultaneamente o baseline de estilo
+e o baseline de tópicos na validação agrupada. O arquivo não ativa inferência:
+`personality_classifier.enabled` e `validated` devem permanecer falsos até haver
+aprovação manual do checkpoint e dos critérios de segurança.
+
 ### Preparar o resumidor neural local
 
 Crie um dataset JSONL local com um objeto por linha:

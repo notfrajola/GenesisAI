@@ -43,6 +43,14 @@ class SummarizerSettings:
     can_consolidate_memories: bool
 
 
+@dataclass(frozen=True, slots=True)
+class PersonalityClassifierSettings:
+    enabled: bool
+    validated: bool
+    can_infer_topics: bool
+    can_infer_style: bool
+
+
 def load_model_config(path: Path | None = None) -> GenesisConfig:
     config_path = path or DEFAULT_CONFIG_PATH
     document = _read_configuration(config_path)
@@ -193,6 +201,44 @@ def load_summarizer_settings(path: Path | None = None) -> SummarizerSettings:
     if can_consolidate is not False:
         raise ValueError("The summarizer must not consolidate memories automatically.")
     return SummarizerSettings(enabled, independent, can_consolidate)
+
+
+def load_personality_classifier_settings(
+    path: Path | None = None,
+) -> PersonalityClassifierSettings:
+    config_path = path or DEFAULT_CONFIG_PATH
+    document = _read_configuration(config_path)
+    classifier = document.get("personality_classifier")
+    if not isinstance(classifier, dict):
+        raise TypeError(
+            f"Expected a personality_classifier mapping in {config_path}."
+        )
+    enabled = classifier.get("enabled")
+    validated = classifier.get("validated")
+    can_infer_topics = classifier.get("can_infer_topics")
+    can_infer_style = classifier.get("can_infer_style")
+    if type(enabled) is not bool:
+        raise TypeError("personality_classifier.enabled must be a boolean.")
+    if type(validated) is not bool:
+        raise TypeError("personality_classifier.validated must be a boolean.")
+    if type(can_infer_topics) is not bool or type(can_infer_style) is not bool:
+        raise TypeError(
+            "Personality classifier inference flags must be booleans."
+        )
+    if enabled and not validated:
+        raise ValueError(
+            "Personality classifier inference requires validated=true."
+        )
+    if enabled and (not can_infer_topics or not can_infer_style):
+        raise ValueError(
+            "Validated personality inference must allow style and topic inference."
+        )
+    return PersonalityClassifierSettings(
+        enabled,
+        validated,
+        can_infer_topics,
+        can_infer_style,
+    )
 
 
 def _read_configuration(path: Path) -> dict[str, object]:

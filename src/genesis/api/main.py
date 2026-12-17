@@ -32,6 +32,7 @@ from genesis.core.configuration import (
     load_episodic_memory_enabled,
     load_model_config,
     load_moral_enabled,
+    load_personality_classifier_settings,
     load_personality_settings,
     load_replay_buffer_size,
     load_summarizer_settings,
@@ -311,6 +312,7 @@ def create_app(
     checkpoint_path: Path | None = None,
     model_config: GenesisConfig | None = None,
     moral_checkpoint_path: Path | None = None,
+    personality_classifier_checkpoint_path: Path | None = None,
 ) -> FastAPI:
     configured_checkpoint = checkpoint_path
     if configured_checkpoint is None:
@@ -322,6 +324,11 @@ def create_app(
         configured_path = os.environ.get("GENESIS_MORAL_CHECKPOINT_PATH")
         if configured_path:
             configured_moral_checkpoint = Path(configured_path)
+    configured_personality_classifier_checkpoint = personality_classifier_checkpoint_path
+    if configured_personality_classifier_checkpoint is None:
+        configured_path = os.environ.get("GENESIS_PERSONALITY_CHECKPOINT_PATH")
+        if configured_path:
+            configured_personality_classifier_checkpoint = Path(configured_path)
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
@@ -341,6 +348,47 @@ def create_app(
                 "classifier is trained and validated."
             )
         application.state.personality_status = "recording_only"
+        personality_classifier_settings = load_personality_classifier_settings()
+        if personality_classifier_settings.enabled and not personality_classifier_settings.validated:
+            raise ValueError(
+                "Personality classifier inference requires a validated checkpoint."
+            )
+        application.state.personality_classifier_status = "untrained"
+        if configured_personality_classifier_checkpoint is not None:
+            if not personality_classifier_settings.validated:
+                raise ValueError(
+                    "Set personality_classifier.validated to true before loading "
+                    "a personality classifier checkpoint."
+                )
+            from genesis.personality.checkpoints import (
+                load_personality_checkpoint,
+                read_personality_checkpoint_topic_names,
+            )
+            from genesis.personality.classifier import LocalPersonalityClassifier
+            from genesis.personality.constants import PERSONALITY_CLASSIFIER_VALIDATION_SUITE
+
+            topic_names = read_personality_checkpoint_topic_names(
+                configured_personality_classifier_checkpoint
+            )
+            personality_model = LocalPersonalityClassifier(
+                topic_count=len(topic_names)
+            ).eval()
+            metadata = load_personality_checkpoint(
+                personality_model,
+                configured_personality_classifier_checkpoint,
+            )
+            personality_evaluation = metadata.evaluation
+            if (
+                personality_evaluation.get("suite") != PERSONALITY_CLASSIFIER_VALIDATION_SUITE
+                or personality_evaluation.get("passed") != 1
+            ):
+                raise ValueError(
+                    "Personality classifier requires an approved grouped-validation checkpoint."
+                )
+            application.state.personality_classifier_status = "ready"
+            application.state.personality_classifier_model = personality_model
+        else:
+            application.state.personality_classifier_model = None
         summarizer_settings = load_summarizer_settings()
         if summarizer_settings.enabled:
             raise ValueError(
@@ -415,6 +463,8 @@ def create_app(
     application.state.moral_model = None
     application.state.personality_status = "recording_only"
     application.state.summarizer_status = "recording_only"
+    application.state.personality_classifier_status = "untrained"
+    application.state.personality_classifier_model = None
     application.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     def get_store(request: Request) -> ConversationStore:
@@ -437,6 +487,7 @@ def create_app(
             ),
             "personality_status": request.app.state.personality_status,
             "summarizer_status": request.app.state.summarizer_status,
+            "personality_classifier_status": request.app.state.personality_classifier_status,
         }
 
     @application.get("/api/status")
@@ -450,6 +501,7 @@ def create_app(
             ),
             "personality_status": request.app.state.personality_status,
             "summarizer_status": request.app.state.summarizer_status,
+            "personality_classifier_status": request.app.state.personality_classifier_status,
         }
 
     @application.get("/api/dashboard/summary")

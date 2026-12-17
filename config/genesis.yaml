@@ -45,6 +45,12 @@ personality:
   minimum_signal_confidence: 0.7
   hysteresis_margin: 0.2
 
+personality_classifier:
+  enabled: false
+  validated: false
+  can_infer_topics: false
+  can_infer_style: false
+
 summarizer:
   enabled: false
   independent_model: true

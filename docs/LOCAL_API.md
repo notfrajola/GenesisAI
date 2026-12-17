@@ -20,7 +20,7 @@ Base local: `http://127.0.0.1:8765`
 
 | Método | Rota | Uso |
 |---|---|---|
-| `GET` | `/api/status` | Informa estado de geração, treinamento, Moral, personalidade e resumidor (`recording_only`). |
+| `GET` | `/api/status` | Informa estado de geração, treinamento, Moral, personalidade, classificador e resumidor (`recording_only`). |
 | `GET` | `/api/conversations` | Lista conversas, ordenadas por criação. |
 | `POST` | `/api/conversations` | Cria conversa. Corpo: `{"title":"Chat 1"}`; título é opcional. |
 | `GET` | `/api/conversations/{id}` | Lê conversa, mensagens e correções registradas. |
