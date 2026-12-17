@@ -32,7 +32,7 @@
 ## Fase 4: Memória e Moral
 - [x] Memória episódica.
 - [x] Política de retenção auditável.
-- [ ] Modelo Moral independente.
+- [x] Modelo Moral independente (coleta explícita e candidato offline; pontuações bloqueadas até validação).
 - [ ] Consolidação e arquivamento reversível.
 
 ## Fase 5: Personalidade

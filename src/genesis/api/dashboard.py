@@ -113,6 +113,7 @@ def build_dashboard_snapshot(
     conversation_store: Any | None = None,
     model: Any | None = None,
     inference_device: str | None = None,
+    moral_model: Any | None = None,
 ) -> dict[str, Any]:
     conversations = (
         conversation_store.list_conversations()
@@ -128,6 +129,11 @@ def build_dashboard_snapshot(
         conversation_store.episodic_memory_stats()
         if conversation_store is not None
         else {"items": None, "bytes": None}
+    )
+    moral_assessments = (
+        conversation_store.moral_assessment_stats()
+        if conversation_store is not None
+        else {"assessed_memories": None, "feedback_events": None}
     )
     if conversation_store is None:
         episodic_memory_status = "unavailable"
@@ -195,6 +201,13 @@ def build_dashboard_snapshot(
                 **episodic_memory,
             },
             "semantic": {"status": "disabled", "items": None, "bytes": None},
+        },
+        "moral": {
+            "status": "ready" if moral_model is not None else "untrained",
+            "assessed_memories": moral_assessments["assessed_memories"],
+            "feedback_events": moral_assessments["feedback_events"],
+            "independent_model": True,
+            "can_delete_memories": False,
         },
         "activity": {
             "conversations": len(conversations) if conversations is not None else None,

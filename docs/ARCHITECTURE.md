@@ -21,11 +21,11 @@ Separar explicitamente:
 - Checkpoints: snapshots recuperáveis do modelo e do estado do otimizador.
 
 ### Moral
-Segundo modelo avaliador, independente do Genesis Core. No início não possui semântica para reconhecer conceitos como trauma, amizade ou relevância. Suas decisões iniciais serão experimentais e estocásticas, com critérios aprendidos gradualmente por feedback e evidências.
+Modelo neural avaliador independente do Genesis Core, com pesos e checkpoints próprios. Seu alvo supervisionado é a prioridade de retenção informada explicitamente por uma pessoa (0 = baixa, 100 = alta). As entradas são somente recência, recorrência, tipo de episódio e sinais de revisão de correções explícitas; o texto e a marcação de sensibilidade não entram na rede. A sensibilidade só ativa `review_required` para revisão humana.
 
-Moral e Genesis podem contribuir para uma pontuação de retenção. Qualquer fórmula inicial deverá ser configurável, versionada e avaliada, não tratada como verdade universal.
+O avaliador permanece indisponível até haver ao menos 20 avaliações em 10 grupos de conteúdo distintos e um candidato superar o baseline de média constante em validação agrupada por conteúdo. O conjunto transferido para o treinamento contém apenas features numéricas, alvos e tokens aleatórios de agrupamento, sem texto ou IDs de memória. A validação é um filtro experimental inicial, não comprovação de generalização.
 
-Moral não pode apagar definitivamente memórias. Suas ações permitidas são sugerir prioridade, retenção, compressão ou arquivamento. A exclusão definitiva exige política explícita e mecanismo de recuperação.
+Mesmo carregado, Moral somente recomenda uma pontuação. Não pode apagar ou arquivar memórias, iniciar treinamento do Genesis, alterar seus pesos nem tomar decisões automáticas. A configuração mantém `can_delete_memories: false`; o usuário precisa habilitar `moral.enabled` e apontar `GENESIS_MORAL_CHECKPOINT_PATH` para um checkpoint local validado.
 
 ### Personality Engine
 Mantém preferências separadas de competência factual. Preferências iniciais podem ser sorteadas em escala de 1 a 4 para tópicos ainda não encontrados, com seed persistida, registro de origem e alta inércia. Uma preferência não pode bloquear a análise de fatos ou a execução de tarefas.
@@ -50,7 +50,7 @@ Exibir, no mínimo:
 - Uso de GPU, VRAM e RAM.
 - Tamanho dos pesos e checkpoints em disco.
 - Memória episódica, semântica e de trabalho em unidades e bytes.
-- Quantidade de conversas, memórias e decisões de Moral.
+- Quantidade de conversas e avaliações humanas de Moral, além do estado do avaliador.
 - Preferências, histórico de mudanças e timeline.
 
 Não somar VRAM, RAM e armazenamento em uma única métrica de “memória”.
@@ -63,14 +63,14 @@ Não somar VRAM, RAM e armazenamento em uma única métrica de “memória”.
 4. Interação, resposta e feedback explícito são registrados como evento.
 5. O pipeline de aprendizado decide se há sinal de treinamento suficiente.
 6. A fila de treinamento aplica uma atualização controlada.
-7. Moral e Genesis podem avaliar a experiência para propor política de memória.
+7. Moral pode recomendar prioridade de retenção a partir de features estruturadas e rótulos humanos; qualquer ação continua manual.
 8. Dashboard recebe eventos de telemetria por WebSocket.
 
 A resposta gerada pelo próprio modelo não deve ser automaticamente considerada um alvo correto de treinamento.
 
 ## 3. Persistência
 
-SQLite: conversas, mensagens, snapshots de prompt, correções explícitas, eventos de treino com IDs de origem, replay buffer persistente e limitado, índice episódico que referencia mensagens/correções sem duplicar texto e trilha de auditoria de retenção. Aprovação não inicia treino; a remoção do buffer por capacidade não apaga o evento de proveniência. Episódios são registrados automaticamente, limitados por configuração e arquivados reversivelmente em ordem FIFO; ainda não são resumidos, classificados ou adicionados ao prompt. O contrato atual da API está em [LOCAL_API.md](LOCAL_API.md).
+SQLite: conversas, mensagens, snapshots de prompt, correções explícitas, eventos de treino com IDs de origem, replay buffer persistente e limitado, índice episódico que referencia mensagens/correções sem duplicar texto, trilhas de auditoria de retenção e rótulos humanos do avaliador Moral. Aprovação não inicia treino; a remoção do buffer por capacidade não apaga o evento de proveniência. Episódios são registrados automaticamente, limitados por configuração e arquivados reversivelmente em ordem FIFO; não são resumidos nem adicionados ao prompt. O avaliador Moral só pontua após validação offline de checkpoint e não executa ações. O contrato atual da API está em [LOCAL_API.md](LOCAL_API.md).
 
 Arquivos locais: pesos, estados do otimizador, checkpoints, snapshots de arquitetura e buffers de replay.
 

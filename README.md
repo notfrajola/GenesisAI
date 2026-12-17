@@ -2,7 +2,7 @@
 
 GenesisAI é um experimento local de aprendizado neural contínuo, iniciado com pesos aleatórios e sem corpus linguístico, modelo pré-treinado ou acesso a serviços externos.
 
-> Estado atual: o núcleo byte-level, o treino experimental e a associação azul/verde passaram por testes controlados. A API persiste conversas, snapshots de prompt e correções com revisão explícita; somente eventos aprovados entram no replay buffer. A memória episódica indexa mensagens e correções localmente quando habilitada; o limite arquiva os registros mais antigos de forma auditada e reversível, sem resumir ou treinar. O treinamento de candidatos é um comando offline separado, exige validação independente e nunca sobrescreve nem promove o baseline. Geração experimental exige checkpoint local avaliado. Moral, consolidação de memórias e evolução estrutural ainda não foram implementados.
+> Estado atual: o núcleo byte-level, o treino experimental e a associação azul/verde passaram por testes controlados. A API persiste conversas, snapshots de prompt e correções com revisão explícita; somente eventos aprovados entram no replay buffer. A memória episódica indexa mensagens e correções localmente quando habilitada; o limite arquiva os registros mais antigos de forma auditada e reversível, sem resumir ou treinar. O avaliador Moral independente já coleta rótulos humanos e possui treino/validação offline, mas permanece sem pontuações até existir um candidato validado. Consolidação de memórias e evolução estrutural ainda não foram implementadas.
 
 ## Princípios do projeto
 
@@ -74,6 +74,15 @@ O treino de candidato não é executado pela API nem durante o chat. O CLI
 JSONL separado de validação e salva um checkpoint novo apenas se a loss média
 held-out não regredir. O baseline nunca é alterado; consulte [COMANDOS.md](COMANDOS.md)
 para preparar a validação e executar o processo na RTX 4080.
+
+O avaliador Moral é outro modelo, com pesos separados do Genesis. Ele aprende
+prioridade de retenção (0 = baixa, 100 = alta) somente de avaliações humanas
+explícitas; sensibilidade apenas sinaliza revisão humana, e a confiança factual
+usa exclusivamente o estado de revisão de correções. Não lê o conteúdo textual,
+não altera pesos do Genesis e não arquiva nem apaga memórias. Até haver pelo
+menos 20 avaliações em 10 conteúdos distintos e um candidato que supere o
+baseline em validação agrupada, a API informa que o avaliador está sem modelo
+treinado. Consulte [docs/LOCAL_API.md](docs/LOCAL_API.md) e [COMANDOS.md](COMANDOS.md).
 
 ## Estrutura
 

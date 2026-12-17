@@ -1,7 +1,8 @@
 import os
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, TypeGuard
 
 from fastapi import (
     Depends,
@@ -15,7 +16,7 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StrictBool, field_validator
 
 from genesis import __version__
 from genesis.api.conversation_store import (
@@ -30,11 +31,53 @@ from genesis.core.configuration import (
     load_active_episode_limit,
     load_episodic_memory_enabled,
     load_model_config,
+    load_moral_enabled,
     load_replay_buffer_size,
 )
+from genesis.moral.constants import (
+    MIN_MORAL_CONTENT_GROUPS,
+    MIN_MORAL_TRAINING_EXAMPLES,
+    MORAL_VALIDATION_SUITE,
+)
+from genesis.moral.features import build_moral_features
 
 STATIC_DIR = Path(__file__).with_name("static")
 MAX_CHAT_GENERATION_BYTES = 32
+
+
+def _is_numeric_score(value: object) -> TypeGuard[int | float]:
+    return type(value) in (int, float)
+
+
+def _moral_candidate_is_valid(
+    evaluation: dict[str, str | int | float],
+) -> bool:
+    if evaluation.get("suite") != MORAL_VALIDATION_SUITE:
+        return False
+
+    training_examples = evaluation.get("training_examples")
+    validation_examples = evaluation.get("validation_examples")
+    content_groups = evaluation.get("content_groups")
+    if (
+        type(training_examples) is not int
+        or training_examples < 1
+        or type(validation_examples) is not int
+        or validation_examples < 2
+        or training_examples + validation_examples < MIN_MORAL_TRAINING_EXAMPLES
+        or type(content_groups) is not int
+        or content_groups < MIN_MORAL_CONTENT_GROUPS
+    ):
+        return False
+
+    baseline_mae = evaluation.get("baseline_validation_mae")
+    candidate_mae = evaluation.get("candidate_validation_mae")
+    if not _is_numeric_score(baseline_mae) or not _is_numeric_score(candidate_mae):
+        return False
+    return (
+        0 <= candidate_mae <= 1
+        and 0 <= baseline_mae <= 1
+        and candidate_mae < baseline_mae - 1e-6
+    )
 
 
 class ConversationCreate(BaseModel):
@@ -126,6 +169,42 @@ class MemoryRetentionEventRecord(BaseModel):
     created_at: str
 
 
+class MoralAssessmentRequest(BaseModel):
+    retention_priority: int = Field(strict=True, ge=0, le=100)
+    sensitive: StrictBool
+
+
+class MoralAssessmentRecord(BaseModel):
+    episodic_memory_id: str
+    retention_priority: int
+    sensitive: bool
+    recurrence_count_at_rating: int
+    correction_status_at_rating: Literal[
+        "pending_review", "approved", "rejected", "ineligible"
+    ] | None
+    created_at: str
+    updated_at: str
+
+
+class MoralFeedbackEventRecord(BaseModel):
+    id: str
+    episodic_memory_id: str
+    previous_priority: int | None
+    retention_priority: int
+    previous_sensitive: bool | None
+    sensitive: bool
+    created_at: str
+
+
+class MoralPriorityRecord(BaseModel):
+    episodic_memory_id: str
+    retention_priority: float = Field(ge=0, le=100)
+    sensitive: bool
+    review_required: bool
+    model_version: str
+    action_taken: Literal[False]
+
+
 class TrainingEventDecision(BaseModel):
     decision: Literal["approved", "rejected"]
 
@@ -189,12 +268,18 @@ def create_app(
     database_path: Path | None = None,
     checkpoint_path: Path | None = None,
     model_config: GenesisConfig | None = None,
+    moral_checkpoint_path: Path | None = None,
 ) -> FastAPI:
     configured_checkpoint = checkpoint_path
     if configured_checkpoint is None:
         configured_path = os.environ.get("GENESIS_CHECKPOINT_PATH")
         if configured_path:
             configured_checkpoint = Path(configured_path)
+    configured_moral_checkpoint = moral_checkpoint_path
+    if configured_moral_checkpoint is None:
+        configured_path = os.environ.get("GENESIS_MORAL_CHECKPOINT_PATH")
+        if configured_path:
+            configured_moral_checkpoint = Path(configured_path)
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
@@ -206,6 +291,8 @@ def create_app(
         )
         application.state.generation_model = None
         application.state.generation_device = None
+        application.state.moral_model = None
+        moral_enabled = load_moral_enabled()
         if configured_checkpoint is not None:
             import torch
 
@@ -228,7 +315,7 @@ def create_app(
                 or evaluation.get("suite") != CONTROLLED_GENERATION_SUITE
                 or evaluation.get("cases") != 2
                 or evaluation.get("passed") != 2
-                or type(loss_reduction) not in (int, float)
+                or not _is_numeric_score(loss_reduction)
                 or loss_reduction < 0.20
             ):
                 raise ValueError(
@@ -237,6 +324,25 @@ def create_app(
                 )
             application.state.generation_model = model
             application.state.generation_device = str(device)
+        if configured_moral_checkpoint is not None:
+            if not moral_enabled:
+                raise ValueError(
+                    "Set moral.enabled to true before loading a Moral checkpoint."
+                )
+            from genesis.moral.checkpoints import load_moral_checkpoint
+            from genesis.moral.model import MoralPriorityNetwork
+
+            moral_model = MoralPriorityNetwork().eval()
+            moral_metadata = load_moral_checkpoint(
+                moral_model, configured_moral_checkpoint
+            )
+            evaluation = moral_metadata.evaluation
+            if not _moral_candidate_is_valid(evaluation):
+                raise ValueError(
+                    "Moral scoring requires a candidate that beat the "
+                    "constant baseline on grouped holdout validation."
+                )
+            application.state.moral_model = moral_model
         yield
 
     application = FastAPI(
@@ -250,6 +356,7 @@ def create_app(
     )
     application.state.generation_model = None
     application.state.generation_device = None
+    application.state.moral_model = None
     application.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     def get_store(request: Request) -> ConversationStore:
@@ -267,6 +374,9 @@ def create_app(
             "version": __version__,
             "training_enabled": False,
             "generation_enabled": request.app.state.generation_model is not None,
+            "moral_evaluator_status": (
+                "ready" if request.app.state.moral_model is not None else "untrained"
+            ),
         }
 
     @application.get("/api/status")
@@ -275,6 +385,9 @@ def create_app(
             "status": "ok",
             "generation_enabled": request.app.state.generation_model is not None,
             "training_enabled": False,
+            "moral_evaluator_status": (
+                "ready" if request.app.state.moral_model is not None else "untrained"
+            ),
         }
 
     @application.get("/api/dashboard/summary")
@@ -286,6 +399,7 @@ def create_app(
             store,
             request.app.state.generation_model,
             request.app.state.generation_device,
+            request.app.state.moral_model,
         )
 
     @application.websocket("/ws/dashboard")
@@ -300,6 +414,7 @@ def create_app(
                         store,
                         websocket.app.state.generation_model,
                         websocket.app.state.generation_device,
+                        websocket.app.state.moral_model,
                     )
                 )
         except WebSocketDisconnect:
@@ -484,6 +599,97 @@ def create_app(
         if memory is None:
             raise HTTPException(status_code=404, detail="Memória episódica não encontrada.")
         return memory
+
+    @application.put(
+        "/api/episodic-memories/{memory_id}/moral-assessment",
+        response_model=MoralAssessmentRecord,
+    )
+    async def set_moral_assessment(
+        memory_id: str,
+        request: MoralAssessmentRequest,
+        store: Annotated[ConversationStore, Depends(get_store)],
+    ) -> dict[str, object]:
+        assessment = store.set_moral_assessment(
+            memory_id,
+            retention_priority=request.retention_priority,
+            sensitive=request.sensitive,
+        )
+        if assessment is None:
+            raise HTTPException(
+                status_code=404, detail="Memória episódica não encontrada."
+            )
+        return assessment
+
+    @application.get(
+        "/api/episodic-memories/{memory_id}/moral-priority",
+        response_model=MoralPriorityRecord,
+    )
+    async def get_moral_priority(
+        memory_id: str,
+        request: Request,
+        store: Annotated[ConversationStore, Depends(get_store)],
+    ) -> dict[str, object]:
+        moral_model = request.app.state.moral_model
+        if moral_model is None:
+            raise HTTPException(
+                status_code=503,
+                detail="O avaliador Moral ainda nao possui candidato treinado e validado.",
+            )
+        from genesis.moral.model import MORAL_MODEL_VERSION
+
+        features_row = store.get_moral_features(memory_id)
+        if features_row is None:
+            raise HTTPException(
+                status_code=404, detail="Memória episódica não encontrada."
+            )
+        created_at = features_row["created_at"]
+        recurrence_count = features_row["recurrence_count"]
+        source_kind = features_row["source_kind"]
+        correction_status = features_row["correction_status"]
+        if (
+            not isinstance(created_at, str)
+            or type(recurrence_count) is not int
+            or not isinstance(source_kind, str)
+            or (
+                correction_status is not None
+                and not isinstance(correction_status, str)
+            )
+        ):
+            raise RuntimeError("Stored Moral features have invalid database values.")
+        features = build_moral_features(
+            created_at=created_at,
+            reference_time=datetime.now(UTC),
+            recurrence_count=recurrence_count,
+            source_kind=source_kind,
+            correction_status=correction_status,
+        )
+        import torch
+
+        with torch.inference_mode():
+            score = float(
+                moral_model(torch.tensor([features], dtype=torch.float32)).item()
+                * 100
+            )
+        sensitive = bool(features_row["sensitive"])
+        return {
+            "episodic_memory_id": memory_id,
+            "retention_priority": round(score, 2),
+            "sensitive": sensitive,
+            "review_required": sensitive,
+            "model_version": MORAL_MODEL_VERSION,
+            "action_taken": False,
+        }
+
+    @application.get(
+        "/api/moral-feedback-events",
+        response_model=list[MoralFeedbackEventRecord],
+    )
+    async def list_moral_feedback_events(
+        store: Annotated[ConversationStore, Depends(get_store)],
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> list[dict[str, object]]:
+        return store.list_moral_feedback_events(limit=limit, offset=offset)
 
     @application.get(
         "/api/memory-retention-events",

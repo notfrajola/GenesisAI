@@ -1,4 +1,5 @@
 """SQLite persistence for local conversations and explicit corrections."""
+import hashlib
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -17,6 +18,43 @@ class InvalidTrainingEventDecision(ValueError):
 
 class EpisodicMemoryStateError(ValueError):
     """Raised when an episodic-memory state transition is invalid."""
+
+
+_MORAL_FEATURE_QUERY = """
+WITH episode_content AS (
+    SELECT e.id, e.created_at, e.message_id, e.correction_id,
+           CASE WHEN e.correction_id IS NULL THEN 'message' ELSE 'correction' END
+               AS source_kind,
+           COALESCE(m.content, c.corrected_content) AS content,
+           CASE
+               WHEN e.correction_id IS NOT NULL THEN correction_event.status
+               WHEN m.role = 'assistant' THEN (
+                   SELECT related_event.status
+                   FROM training_events AS related_event
+                   WHERE related_event.source_assistant_message_id = e.message_id
+                   ORDER BY related_event.created_at DESC, related_event.id DESC
+                   LIMIT 1
+               )
+               ELSE NULL
+           END AS correction_status
+    FROM episodic_memories AS e
+    LEFT JOIN messages AS m ON m.id = e.message_id
+    LEFT JOIN corrections AS c ON c.id = e.correction_id
+    LEFT JOIN training_events AS correction_event
+        ON correction_event.correction_id = e.correction_id
+),
+counted_episodes AS (
+    SELECT *, COUNT(*) OVER (PARTITION BY content) AS recurrence_count
+    FROM episode_content
+)
+SELECT counted_episodes.id, counted_episodes.created_at,
+       counted_episodes.source_kind, counted_episodes.correction_status,
+       counted_episodes.recurrence_count,
+       COALESCE(moral_assessments.sensitive, 0) AS sensitive
+FROM counted_episodes
+LEFT JOIN moral_assessments
+    ON moral_assessments.episodic_memory_id = counted_episodes.id
+"""
 
 
 def read_approved_replay_examples(
@@ -198,6 +236,33 @@ class ConversationStore:
                 );
                 CREATE INDEX IF NOT EXISTS memory_retention_events_created
                     ON memory_retention_events(created_at, id);
+                CREATE TABLE IF NOT EXISTS moral_assessments (
+                    episodic_memory_id TEXT PRIMARY KEY
+                        REFERENCES episodic_memories(id),
+                    retention_priority INTEGER NOT NULL
+                        CHECK (retention_priority BETWEEN 0 AND 100),
+                    sensitive INTEGER NOT NULL CHECK (sensitive IN (0, 1)),
+                    recurrence_count_at_rating INTEGER NOT NULL
+                        CHECK (recurrence_count_at_rating >= 1),
+                    correction_status_at_rating TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS moral_feedback_events (
+                    id TEXT PRIMARY KEY,
+                    episodic_memory_id TEXT NOT NULL
+                        REFERENCES episodic_memories(id),
+                    previous_priority INTEGER
+                        CHECK (previous_priority BETWEEN 0 AND 100),
+                    retention_priority INTEGER NOT NULL
+                        CHECK (retention_priority BETWEEN 0 AND 100),
+                    previous_sensitive INTEGER
+                        CHECK (previous_sensitive IN (0, 1)),
+                    sensitive INTEGER NOT NULL CHECK (sensitive IN (0, 1)),
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS moral_feedback_events_created
+                    ON moral_feedback_events(created_at, id);
                 """
             )
             episodic_columns = {
@@ -772,6 +837,204 @@ class ConversationStore:
             "archived_bytes": row["archived_bytes"],
             "active_limit": self.active_episode_limit,
         }
+
+    def set_moral_assessment(
+        self, memory_id: str, *, retention_priority: int, sensitive: bool
+    ) -> dict[str, object] | None:
+        if type(retention_priority) is not int or not 0 <= retention_priority <= 100:
+            raise ValueError("retention_priority must be an integer from 0 to 100.")
+        if type(sensitive) is not bool:
+            raise TypeError("sensitive must be a boolean.")
+
+        with self._connection() as connection:
+            feature_row = connection.execute(
+                _MORAL_FEATURE_QUERY + " WHERE counted_episodes.id = ?",
+                (memory_id,),
+            ).fetchone()
+            if feature_row is None:
+                return None
+            previous = connection.execute(
+                """
+                SELECT retention_priority, sensitive
+                FROM moral_assessments WHERE episodic_memory_id = ?
+                """,
+                (memory_id,),
+            ).fetchone()
+            sensitive_value = int(sensitive)
+            if previous is not None and (
+                previous["retention_priority"] == retention_priority
+                and previous["sensitive"] == sensitive_value
+            ):
+                return self._moral_assessment_record(
+                    connection, memory_id
+                )
+
+            now = self._now()
+            connection.execute(
+                """
+                INSERT INTO moral_assessments (
+                    episodic_memory_id, retention_priority, sensitive,
+                    recurrence_count_at_rating, correction_status_at_rating,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(episodic_memory_id) DO UPDATE SET
+                    retention_priority = excluded.retention_priority,
+                    sensitive = excluded.sensitive,
+                    recurrence_count_at_rating = excluded.recurrence_count_at_rating,
+                    correction_status_at_rating = excluded.correction_status_at_rating,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    memory_id,
+                    retention_priority,
+                    sensitive_value,
+                    feature_row["recurrence_count"],
+                    feature_row["correction_status"],
+                    now,
+                    now,
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO moral_feedback_events (
+                    id, episodic_memory_id, previous_priority, retention_priority,
+                    previous_sensitive, sensitive, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(uuid4()),
+                    memory_id,
+                    previous["retention_priority"] if previous is not None else None,
+                    retention_priority,
+                    previous["sensitive"] if previous is not None else None,
+                    sensitive_value,
+                    now,
+                ),
+            )
+            return self._moral_assessment_record(connection, memory_id)
+
+    @staticmethod
+    def _moral_assessment_record(
+        connection: sqlite3.Connection, memory_id: str
+    ) -> dict[str, object] | None:
+        row = connection.execute(
+            """
+            SELECT episodic_memory_id, retention_priority, sensitive,
+                   recurrence_count_at_rating, correction_status_at_rating,
+                   created_at, updated_at
+            FROM moral_assessments WHERE episodic_memory_id = ?
+            """,
+            (memory_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return {
+            "episodic_memory_id": row["episodic_memory_id"],
+            "retention_priority": row["retention_priority"],
+            "sensitive": bool(row["sensitive"]),
+            "recurrence_count_at_rating": row["recurrence_count_at_rating"],
+            "correction_status_at_rating": row["correction_status_at_rating"],
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+
+    def get_moral_features(self, memory_id: str) -> dict[str, object] | None:
+        with self._connection() as connection:
+            row = connection.execute(
+                _MORAL_FEATURE_QUERY + " WHERE counted_episodes.id = ?",
+                (memory_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return {**dict(row), "sensitive": bool(row["sensitive"])}
+
+    def moral_assessment_stats(self) -> dict[str, int]:
+        with self._connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT
+                    (SELECT COUNT(*) FROM moral_assessments) AS assessed_memories,
+                    (SELECT COUNT(*) FROM moral_feedback_events) AS feedback_events
+                """
+            ).fetchone()
+        return dict(rows)
+
+    def list_moral_feedback_events(
+        self, *, limit: int = 100, offset: int = 0
+    ) -> list[dict[str, object]]:
+        if type(limit) is not int or not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500.")
+        if type(offset) is not int or offset < 0:
+            raise ValueError("offset must be a nonnegative integer.")
+        with self._connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT id, episodic_memory_id, previous_priority,
+                       retention_priority, previous_sensitive, sensitive, created_at
+                FROM moral_feedback_events
+                ORDER BY created_at DESC, id DESC
+                LIMIT ? OFFSET ?
+                """,
+                (limit, offset),
+            ).fetchall()
+        return [
+            {
+                **dict(row),
+                "previous_sensitive": (
+                    bool(row["previous_sensitive"])
+                    if row["previous_sensitive"] is not None
+                    else None
+                ),
+                "sensitive": bool(row["sensitive"]),
+            }
+            for row in rows
+        ]
+
+    @staticmethod
+    def read_moral_training_rows(database_path: Path) -> list[dict[str, object]]:
+        path = Path(database_path)
+        if not path.is_file():
+            raise FileNotFoundError(f"Conversation database not found: {path}")
+        uri = f"{path.resolve().as_uri()}?mode=ro"
+        connection = sqlite3.connect(uri, uri=True, timeout=5)
+        connection.row_factory = sqlite3.Row
+        try:
+            rows = connection.execute(
+                """
+                SELECT e.id, e.created_at, ma.updated_at AS reference_time,
+                       ma.recurrence_count_at_rating AS recurrence_count,
+                       CASE WHEN e.correction_id IS NULL
+                           THEN 'message' ELSE 'correction' END AS source_kind,
+                       ma.correction_status_at_rating AS correction_status,
+                       ma.retention_priority, ma.sensitive,
+                       COALESCE(m.content, c.corrected_content) AS content
+                FROM moral_assessments AS ma
+                JOIN episodic_memories AS e
+                    ON e.id = ma.episodic_memory_id
+                LEFT JOIN messages AS m ON m.id = e.message_id
+                LEFT JOIN corrections AS c ON c.id = e.correction_id
+                ORDER BY ma.updated_at, e.id
+                """
+            ).fetchall()
+        finally:
+            connection.close()
+
+        return [
+            {
+                "id": row["id"],
+                "created_at": row["created_at"],
+                "reference_time": row["reference_time"],
+                "recurrence_count": row["recurrence_count"],
+                "source_kind": row["source_kind"],
+                "correction_status": row["correction_status"],
+                "retention_priority": row["retention_priority"],
+                "sensitive": bool(row["sensitive"]),
+                "group_key": hashlib.sha256(
+                    row["content"].encode("utf-8")
+                ).hexdigest(),
+            }
+            for row in rows
+        ]
 
     def list_memory_retention_events(
         self, *, limit: int = 100, offset: int = 0

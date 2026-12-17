@@ -169,6 +169,60 @@ ações auditadas em `GET /api/memory-retention-events`. O limite vale para o
 índice de episódios ativos, não para o histórico bruto nem para o uso total de
 disco.
 
+## Avaliador Moral independente
+
+Os testes locais verificam captura de rótulos, auditoria, bloqueio de pontuação
+sem modelo treinado, separação dos pesos e validação do candidato:
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path .\src).Path
+.\.venv\Scripts\python.exe -m pytest -v tests\test_moral.py tests\test_moral_api.py tests\test_configuration.py tests\test_dashboard.py
+```
+
+As avaliações humanas são feitas para IDs retornados por
+`GET /api/episodic-memories`. Exemplo:
+
+```powershell
+$memoryId = Read-Host "ID da memoria episodica"
+$body = @{ retention_priority = 70; sensitive = $true } | ConvertTo-Json
+Invoke-RestMethod -Method Put `
+  -Uri "http://127.0.0.1:8765/api/episodic-memories/$memoryId/moral-assessment" `
+  -ContentType "application/json" -Body $body
+```
+
+Para treinar na máquina de desenvolvimento, primeiro exporte os rótulos do
+banco SQLite local para um JSONL sem texto, IDs de memória ou sinalizações de
+sensibilidade:
+
+```powershell
+$dataset = ".\.venv\moral-feedback-$(Get-Date -Format 'yyyyMMdd-HHmmss').jsonl"
+.\.venv\Scripts\python.exe .\scripts\export_moral_feedback.py `
+  --database .\data\genesis.sqlite3 --output $dataset
+```
+
+O exportador exige ao menos 20 avaliações em 10 conteúdos distintos. Transfira
+o JSONL para a máquina RTX 4080 por um meio privado escolhido por você; não o
+adicione ao Git. Na máquina RTX 4080, após atualizar `main`, treine um candidato
+offline:
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path .\src).Path
+$dataset = Read-Host "Caminho local do JSONL transferido"
+$candidate = ".\.venv\candidates\moral-$(Get-Date -Format 'yyyyMMdd-HHmmss').pt"
+.\.venv\Scripts\python.exe .\scripts\train_moral_candidate.py `
+  --dataset $dataset --candidate $candidate --steps 200 --seed 1234
+```
+
+O comando exige CUDA e uma RTX 4080, separa conteúdos idênticos entre treino e
+validação e salva somente se o MAE held-out superar o baseline de média
+constante. Se rejeitado, nenhum checkpoint é criado e a API continua sem
+pontuações. Se aprovado, copie o checkpoint para a máquina que executará a API,
+defina `moral.enabled: true` em `config/genesis.yaml` e, antes de iniciar o
+servidor, aponte `GENESIS_MORAL_CHECKPOINT_PATH` para o caminho local do
+checkpoint. A variável pode ser removida para voltar ao modo sem pontuações.
+Mesmo carregado, Moral só recomenda prioridade e sinalização de revisão; não
+arquiva nem apaga memórias e não altera os pesos do Genesis.
+
 Após atualizar `main` e instalar as dependências acima:
 
 ```powershell

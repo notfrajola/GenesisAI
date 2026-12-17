@@ -86,6 +86,24 @@ def load_active_episode_limit(path: Path | None = None) -> int:
     return limit
 
 
+def load_moral_enabled(path: Path | None = None) -> bool:
+    config_path = path or DEFAULT_CONFIG_PATH
+    document = _read_configuration(config_path)
+    moral = document.get("moral")
+    if not isinstance(moral, dict):
+        raise TypeError(f"Expected a moral mapping in {config_path}.")
+    enabled = moral.get("enabled")
+    independent = moral.get("independent_model")
+    can_delete = moral.get("can_delete_memories")
+    if type(enabled) is not bool:
+        raise TypeError("moral.enabled must be a boolean.")
+    if independent is not True:
+        raise ValueError("The Moral model must remain independent.")
+    if can_delete is not False:
+        raise ValueError("The Moral model must not be allowed to delete memories.")
+    return enabled
+
+
 def _read_configuration(path: Path) -> dict[str, object]:
     document = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(document, dict):

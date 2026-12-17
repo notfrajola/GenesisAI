@@ -76,7 +76,7 @@ function renderTimeline(events) {
 }
 
 function render(snapshot) {
-  const { core, learning, resources, memory, storage, activity } = snapshot;
+  const { core, learning, resources, memory, storage, activity, moral } = snapshot;
   const { ram, gpu } = resources;
   const updated = new Date(snapshot.updated_at);
 
@@ -142,7 +142,13 @@ function render(snapshot) {
   setText("checkpoint-count", memoryValue(storage.checkpoints, "count", formatNumber));
   setText("checkpoint-bytes", memoryValue(storage.checkpoints, "bytes", formatBytes));
   setText("activity-conversations", formatNumber(activity.conversations));
-  setText("activity-moral", formatNumber(activity.moral_decisions));
+  setText("activity-moral", formatNumber(moral.assessed_memories));
+  setText(
+    "activity-moral-status",
+    moral.status === "ready"
+      ? "Modelo validado · sem ações automáticas"
+      : "Sem modelo treinado e validado",
+  );
   setText("preferences-count", `${formatNumber(activity.preferences)} preferências`);
   renderTimeline(activity.timeline);
 }

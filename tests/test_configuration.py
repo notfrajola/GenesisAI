@@ -5,6 +5,7 @@ from genesis.core.configuration import (
     load_active_episode_limit,
     load_episodic_memory_enabled,
     load_model_config,
+    load_moral_enabled,
     load_replay_buffer_size,
 )
 from genesis.core.neural_network import GenesisNetwork
@@ -69,3 +70,38 @@ def test_active_episode_limit_is_validated_from_configuration(tmp_path) -> None:
     )
     with pytest.raises(ValueError, match="positive integer"):
         load_active_episode_limit(config_path)
+
+
+def test_moral_configuration_keeps_model_independent_and_non_destructive(
+    tmp_path,
+) -> None:
+    config_path = tmp_path / "moral.yaml"
+    config_path.write_text(
+        "moral:\n"
+        "  enabled: true\n"
+        "  independent_model: true\n"
+        "  can_delete_memories: false\n",
+        encoding="utf-8",
+    )
+    assert load_moral_enabled() is False
+    assert load_moral_enabled(config_path) is True
+
+    config_path.write_text(
+        "moral:\n"
+        "  enabled: true\n"
+        "  independent_model: false\n"
+        "  can_delete_memories: false\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="remain independent"):
+        load_moral_enabled(config_path)
+
+    config_path.write_text(
+        "moral:\n"
+        "  enabled: true\n"
+        "  independent_model: true\n"
+        "  can_delete_memories: true\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="must not be allowed to delete"):
+        load_moral_enabled(config_path)

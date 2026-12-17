@@ -20,7 +20,7 @@ Base local: `http://127.0.0.1:8765`
 
 | Método | Rota | Uso |
 |---|---|---|
-| `GET` | `/api/status` | Informa se geração e treinamento estão habilitados. |
+| `GET` | `/api/status` | Informa estado de geração, treinamento e avaliador Moral (`untrained` ou `ready`). |
 | `GET` | `/api/conversations` | Lista conversas, ordenadas por criação. |
 | `POST` | `/api/conversations` | Cria conversa. Corpo: `{"title":"Chat 1"}`; título é opcional. |
 | `GET` | `/api/conversations/{id}` | Lê conversa, mensagens e correções registradas. |
@@ -32,6 +32,9 @@ Base local: `http://127.0.0.1:8765`
 | `GET` | `/api/episodic-memories?limit=100&offset=0&include_archived=false` | Lista episódios ativos; `include_archived=true` inclui os arquivados. |
 | `POST` | `/api/episodic-memories/{id}/restore` | Restaura um episódio arquivado à memória ativa. |
 | `GET` | `/api/memory-retention-events?limit=100&offset=0` | Consulta auditoria de arquivamentos e restaurações. |
+| `PUT` | `/api/episodic-memories/{id}/moral-assessment` | Registra avaliação humana. Corpo: `{"retention_priority":65,"sensitive":true}`. |
+| `GET` | `/api/episodic-memories/{id}/moral-priority` | Solicita uma recomendação; retorna `503` até existir checkpoint treinado e validado. |
+| `GET` | `/api/moral-feedback-events?limit=100&offset=0` | Consulta auditoria das avaliações e alterações humanas. |
 | `GET` | `/` | Abre o dashboard visual local. |
 | `GET` | `/api/dashboard/summary` | Retorna métricas disponíveis e o estado dos componentes. |
 | `WS` | `/ws/dashboard` | Envia uma atualização do resumo a cada solicitação `refresh` do cliente. |
@@ -49,9 +52,10 @@ Os históricos são isolados por conversa. A API não oferece exclusão de conve
 Mensagens de usuário, respostas do Genesis e correções são indexadas
 automaticamente como episódios, inclusive mensagens existentes ao iniciar a
 versão pela primeira vez. `GET /api/episodic-memories` retorna os registros mais
-recentes, com `limit` entre 1 e 500 e `offset` não negativo. O índice referencia
-os textos já armazenados em vez de duplicá-los. Essa etapa não resume, classifica,
-treina nem injeta episódios no prompt do modelo.
+recentes, com `limit` entre 1 e 500 e `offset` não negativo. o índice referencia
+os textos já armazenados em vez de duplicá-los. A captura episódica não resume
+nem injeta episódios no prompt do modelo; a pontuação Moral é um componente
+separado, opcional e bloqueado até carregar candidato validado.
 
 A captura respeita `memory.episodic_enabled` em `config/genesis.yaml`. Quando
 desativada, novas mensagens e correções não são indexadas; episódios existentes
@@ -66,9 +70,40 @@ ator e horário. Restaurações que ultrapassem o limite arquivam outros itens
 ativos, preservando a capacidade configurada. O limite se aplica ao índice
 episódico ativo; não limita os históricos de conversa nem o uso total de disco.
 
+## Avaliador Moral independente
+
+O avaliador Moral começa sem pesos treinados e não inventa pontuações. Cada
+avaliação explícita contém `retention_priority` (inteiro de 0 a 100; 0 = baixa
+prioridade, 100 = alta) e `sensitive` (booleano). A sensibilidade não altera a
+pontuação: apenas define `review_required=true` para revisão humana. A confiança
+factual é derivada exclusivamente do estado de revisão de correções explícitas;
+nenhuma inferência é feita lendo o texto.
+
+As avaliações ficam no SQLite com histórico auditável. Elas não iniciam treino
+automaticamente. Para treinar, são necessários pelo menos 20 rótulos em 10
+grupos de conteúdo distintos. O exportador roda na máquina que contém o banco
+local e gera JSONL somente com cinco features numéricas, alvo normalizado e
+tokens aleatórios de agrupamento; não exporta texto, IDs de memória nem
+sinalizações de sensibilidade. Mantenha esse arquivo fora do Git e transfira-o para a máquina
+RTX 4080 pelo meio privado escolhido pelo usuário.
+
+O CLI de treinamento separa grupos de conteúdo inteiros para validação e só
+salva um checkpoint novo se seu erro absoluto médio (MAE) superar o baseline
+constante no held-out. O checkpoint não é promovido automaticamente. A
+validação agrupada é um filtro experimental inicial, não demonstra
+generalização. Mesmo habilitado, o avaliador só retorna recomendação; não
+arquiva/apaga episódios nem modifica pesos do Genesis.
+
+Sem checkpoint, `GET /api/episodic-memories/{id}/moral-priority` retorna `503`.
+Para carregar um candidato validado, habilite `moral.enabled: true` em
+`config/genesis.yaml` e defina `GENESIS_MORAL_CHECKPOINT_PATH` para o caminho
+local do arquivo. O servidor recusa checkpoints que não indiquem validação
+agrupada aprovada ou que contrariem a configuração de independência e não
+exclusão.
+
 Ao abrir a seção Conversas pela primeira vez, o dashboard reutiliza as duas primeiras conversas existentes e cria as que faltarem, com os títulos `Chat 1` e `Chat 2`. A interface mantém os dois históricos separados.
 
-O dashboard mede RAM do sistema, VRAM CUDA quando disponível e o total real de conversas persistidas. Contagem de parâmetros ativos, treinamento, métricas de loss, memórias e decisões de Moral são exibidos como indisponíveis enquanto seus componentes não estiverem conectados. A utilização percentual da GPU é mostrada quando PyNVML estiver instalado; caso contrário, o painel informa que a dependência está ausente.
+O dashboard mede RAM do sistema, VRAM CUDA quando disponível e o total real de conversas persistidas. Contagem de parâmetros ativos, treinamento e métricas de loss ficam indisponíveis enquanto seus componentes não estiverem conectados. A seção de atividade mostra quantas avaliações humanas de Moral foram registradas e se existe um modelo validado; isso não representa decisões automáticas. A utilização percentual da GPU é mostrada quando PyNVML estiver instalado; caso contrário, o painel informa que a dependência está ausente.
 
 ## Contrato de mensagem
 
