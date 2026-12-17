@@ -8,6 +8,7 @@ from genesis.core.configuration import (
     load_moral_enabled,
     load_personality_settings,
     load_replay_buffer_size,
+    load_summarizer_settings,
 )
 from genesis.core.neural_network import GenesisNetwork
 
@@ -179,3 +180,27 @@ def test_personality_update_thresholds_are_validated(
     )
     with pytest.raises(ValueError, match=message):
         load_personality_settings(config_path)
+
+
+def test_summarizer_configuration_keeps_model_independent_and_non_consolidating(
+    tmp_path,
+) -> None:
+    config_path = tmp_path / "summarizer.yaml"
+    config_path.write_text(
+        "summarizer:\n"
+        "  enabled: false\n"
+        "  independent_model: true\n"
+        "  can_consolidate_memories: false\n",
+        encoding="utf-8",
+    )
+    assert load_summarizer_settings() == load_summarizer_settings(config_path)
+
+    config_path.write_text(
+        "summarizer:\n"
+        "  enabled: true\n"
+        "  independent_model: true\n"
+        "  can_consolidate_memories: true\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="must not consolidate"):
+        load_summarizer_settings(config_path)

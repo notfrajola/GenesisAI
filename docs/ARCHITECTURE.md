@@ -27,6 +27,9 @@ O avaliador permanece indisponível até haver ao menos 20 avaliações em 10 gr
 
 Mesmo carregado, Moral somente recomenda uma pontuação. Não pode apagar ou arquivar memórias, iniciar treinamento do Genesis, alterar seus pesos nem tomar decisões automáticas. A configuração mantém `can_delete_memories: false`; o usuário precisa habilitar `moral.enabled` e apontar `GENESIS_MORAL_CHECKPOINT_PATH` para um checkpoint local validado.
 
+### Local Summarizer
+O resumidor é um componente neural independente do Genesis Core e do Moral. Ele usa textos locais explícitos `source` e `summary`, com `group_key` aleatório por grupo para split agrupado. O treino exige pelo menos 20 exemplos em 10 grupos. O candidato só recebe checkpoint se superar um baseline extrativo na validação agrupada. O checkpoint contém arquitetura, pesos, seed e métricas, mas não ativa consolidação automática. `summarizer.enabled` não pode ser ativado até existir um checkpoint validado; `can_consolidate_memories` deve permanecer `false`.
+
 ### Personality Engine
 Mantém uma registry separada de fatos. Nesta etapa, registra apenas chaves de estilo de interação informadas pelo usuário; cada chave recebe um prior determinístico 1–4 a partir de uma seed aleatória persistida no SQLite. A escala significa aversão forte (1) a preferência forte (4). Priors ficam latentes; avaliações explícitas são auditadas, mas nenhum valor afeta respostas. Os limites reservados para o futuro mecanismo são 10 sinais consecutivos, confiança mínima de 0,70 e margem de histerese de 0,20; não são aplicados enquanto não existir classificador local validado. Tópicos, descoberta automática e classificador continuam desativados. `personality.enabled` não pode ser ativado antes da validação. Preferências nunca podem bloquear fatos ou tarefas.
 

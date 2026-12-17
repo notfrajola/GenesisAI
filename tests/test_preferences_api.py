@@ -2,7 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from genesis.api.main import create_app
-from genesis.core.configuration import PersonalitySettings
+from genesis.core.configuration import PersonalitySettings, SummarizerSettings
 
 
 def test_style_preference_api_keeps_random_priors_latent_and_audited(
@@ -96,4 +96,24 @@ def test_personality_cannot_be_enabled_before_classifier_validation(
     app = create_app(tmp_path / "personality-disabled.sqlite3")
 
     with pytest.raises(ValueError, match="classifier is trained and validated"), TestClient(app):
+        pass
+
+
+def test_summarizer_cannot_be_enabled_before_validation(
+    tmp_path, monkeypatch
+) -> None:
+    import genesis.api.main as api_module
+
+    monkeypatch.setattr(
+        api_module,
+        "load_summarizer_settings",
+        lambda: SummarizerSettings(
+            enabled=True,
+            independent_model=True,
+            can_consolidate_memories=False,
+        ),
+    )
+    app = create_app(tmp_path / "summarizer-disabled.sqlite3")
+
+    with pytest.raises(ValueError, match="remain disabled"), TestClient(app):
         pass

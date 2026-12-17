@@ -45,6 +45,11 @@ personality:
   minimum_signal_confidence: 0.7
   hysteresis_margin: 0.2
 
+summarizer:
+  enabled: false
+  independent_model: true
+  can_consolidate_memories: false
+
 server:
   host: 127.0.0.1
   port: 8765

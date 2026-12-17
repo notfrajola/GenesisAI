@@ -34,6 +34,7 @@ from genesis.core.configuration import (
     load_moral_enabled,
     load_personality_settings,
     load_replay_buffer_size,
+    load_summarizer_settings,
 )
 from genesis.moral.constants import (
     MIN_MORAL_CONTENT_GROUPS,
@@ -340,6 +341,13 @@ def create_app(
                 "classifier is trained and validated."
             )
         application.state.personality_status = "recording_only"
+        summarizer_settings = load_summarizer_settings()
+        if summarizer_settings.enabled:
+            raise ValueError(
+                "Summarizer effects remain disabled until a local summarizer "
+                "is trained and validated."
+            )
+        application.state.summarizer_status = "recording_only"
         moral_enabled = load_moral_enabled()
         if configured_checkpoint is not None:
             import torch
@@ -406,6 +414,7 @@ def create_app(
     application.state.generation_device = None
     application.state.moral_model = None
     application.state.personality_status = "recording_only"
+    application.state.summarizer_status = "recording_only"
     application.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     def get_store(request: Request) -> ConversationStore:
@@ -427,6 +436,7 @@ def create_app(
                 "ready" if request.app.state.moral_model is not None else "untrained"
             ),
             "personality_status": request.app.state.personality_status,
+            "summarizer_status": request.app.state.summarizer_status,
         }
 
     @application.get("/api/status")
@@ -439,6 +449,7 @@ def create_app(
                 "ready" if request.app.state.moral_model is not None else "untrained"
             ),
             "personality_status": request.app.state.personality_status,
+            "summarizer_status": request.app.state.summarizer_status,
         }
 
     @application.get("/api/dashboard/summary")

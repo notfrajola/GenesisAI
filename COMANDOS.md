@@ -259,6 +259,30 @@ consecutivos com confiança mínima de 0,70 e margem de histerese de 0,20.
 Inferência automática, tópicos e aplicação desses limites continuam
 desativados até haver um classificador local validado.
 
+### Preparar o resumidor neural local
+
+Crie um dataset JSONL local com um objeto por linha:
+
+```json
+{"group_key":"<64 caracteres hexadecimais>","source":"texto original","summary":"resumo humano"}
+```
+
+Cada grupo deve compartilhar o mesmo `group_key` apenas no conjunto de validação,
+não use IDs de memória ou texto como chave. Prepare pelo menos 20 exemplos em
+10 grupos distintos. Treine o candidato na RTX 4080:
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path .\src).Path
+.\.venv\Scripts\python.exe .\scripts\train_summarizer_candidate.py `
+  --dataset .\.venv\summarizer-dataset.jsonl `
+  --candidate .\.venv\summarizer-candidate.pt
+```
+
+O comando só salva um checkpoint se a similaridade agrupada superar o baseline
+extrativo. Mesmo com checkpoint, `summarizer.enabled` e
+`can_consolidate_memories` devem permanecer desativados até aprovação manual
+dos critérios de validação e da consolidação reversível.
+
 Após atualizar `main` e instalar as dependências acima:
 
 ```powershell

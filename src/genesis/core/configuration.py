@@ -36,6 +36,13 @@ class PersonalitySettings:
     hysteresis_margin: float
 
 
+@dataclass(frozen=True, slots=True)
+class SummarizerSettings:
+    enabled: bool
+    independent_model: bool
+    can_consolidate_memories: bool
+
+
 def load_model_config(path: Path | None = None) -> GenesisConfig:
     config_path = path or DEFAULT_CONFIG_PATH
     document = _read_configuration(config_path)
@@ -168,6 +175,24 @@ def load_personality_settings(path: Path | None = None) -> PersonalitySettings:
         float(signal_confidence),
         float(hysteresis_margin),
     )
+
+
+def load_summarizer_settings(path: Path | None = None) -> SummarizerSettings:
+    config_path = path or DEFAULT_CONFIG_PATH
+    document = _read_configuration(config_path)
+    summarizer = document.get("summarizer")
+    if not isinstance(summarizer, dict):
+        raise TypeError(f"Expected a summarizer mapping in {config_path}.")
+    enabled = summarizer.get("enabled")
+    independent = summarizer.get("independent_model")
+    can_consolidate = summarizer.get("can_consolidate_memories")
+    if type(enabled) is not bool:
+        raise TypeError("summarizer.enabled must be a boolean.")
+    if independent is not True:
+        raise ValueError("The summarizer model must remain independent.")
+    if can_consolidate is not False:
+        raise ValueError("The summarizer must not consolidate memories automatically.")
+    return SummarizerSettings(enabled, independent, can_consolidate)
 
 
 def _read_configuration(path: Path) -> dict[str, object]:
