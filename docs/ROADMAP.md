@@ -55,6 +55,7 @@
 - [ ] Testes comparativos.
 - [x] Gate comparativo exige perda menor e acurácia não regressiva; métricas ficam em versão de suíte auditável.
 - [ ] Checkpoints automáticos e rollback.
+- [x] Snapshots de checkpoint antes da evolução e restauração reversível por caminho explícito, sem sobrescrita.
 
 ## Critério de avanço
 Nenhuma fase que envolva treinamento ou auto-modificação deve ser considerada concluída sem testes automatizados, métricas registradas e caminho de reversão.

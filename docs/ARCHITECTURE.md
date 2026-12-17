@@ -57,6 +57,8 @@ Transferência preservadora é planejada por sobreposição de configuração: c
 
 Testes comparativos usam uma suíte versionada e exigem simultaneamente loss inferior ao baseline e acurácia não regressiva. A decisão é registrada como `passed` ou `rejected`; a avaliação não aplica o modelo variante.
 
+Snapshots estruturais são criados antes de uma evolução autorizada e vinculados ao ID da proposta. Restaurar exige um caminho alvo inexistente, impedindo sobrescrita silenciosa; o modelo ativo não é substituído automaticamente.
+
 ### Dashboard
 Exibir, no mínimo:
 - Parâmetros totais e delta por evento/mensagem.

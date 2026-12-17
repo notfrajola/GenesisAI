@@ -304,6 +304,13 @@ A API cria uma variante somente como registro. Não altera pesos, arquitetura
 ativa ou código-fonte; aceitação ou rollback exige checkpoint baseline e
 validação comparativa, mas a aplicação estrutural real ainda não está habilitada.
 
+### Snapshot e rollback estrutural
+
+Antes de uma evolução autorizada, crie uma cópia local por código ou script;
+não use sobrescrita automática. O snapshot mantém o checkpoint fonte e o ID da
+proposta. Restaurar exige um caminho novo, para impedir perda acidental do
+checkpoint ativo.
+
 ### Preparar o classificador neural local
 
 Crie um dataset JSONL local com um objeto por linha:
