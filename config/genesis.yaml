@@ -30,7 +30,7 @@ moral:
   enabled: true
   independent_model: true
 personality:
-  enabled: true
+  enabled: false
   high_inertia: true
   hysteresis_margin: 0.2
   minimum_consistent_signals: 10
@@ -40,8 +40,8 @@ personality:
 personality_classifier:
   can_infer_style: false
   can_infer_topics: false
-  enabled: true
-  validated: true
+  enabled: false
+  validated: false
 project:
   environment: local
   name: Genesis
