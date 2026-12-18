@@ -84,6 +84,26 @@ menos 20 avaliações em 10 conteúdos distintos e um candidato que supere o
 baseline em validação agrupada, a API informa que o avaliador está sem modelo
 treinado. Consulte [docs/LOCAL_API.md](docs/LOCAL_API.md) e [COMANDOS.md](COMANDOS.md).
 
+## Atualização Automática
+
+O GenesisAI agora suporta atualizações automáticas contínuas através de scripts especializados:
+
+- `scripts/auto_initialize.py`: Inicialização automática do ambiente
+- `scripts/auto_update_system.py`: Sistema de atualização contínua que monitora o replay buffer e treina candidatos automaticamente
+- `scripts/demo_continuous_learning.py`: Demonstração do processo contínuo de aprendizado
+
+O sistema opera automaticamente conforme especificado nos documentos, com:
+- Monitoramento automático de novos exemplos aprovados
+- Treinamento offline de candidatos
+- Validação rigorosa com aceitação/rejeição baseada em loss de validação
+- Atualizações automáticas quando critérios são atendidos
+- Preservação do baseline original
+
+Para executar o sistema de atualização automática:
+```powershell
+python scripts/auto_update_system.py --baseline checkpoints/baseline.pt --validation validation_data.jsonl
+```
+
 ## Estrutura
 
 ```text
