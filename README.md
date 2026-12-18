@@ -84,6 +84,47 @@ menos 20 avaliações em 10 conteúdos distintos e um candidato que supere o
 baseline em validação agrupada, a API informa que o avaliador está sem modelo
 treinado. Consulte [docs/LOCAL_API.md](docs/LOCAL_API.md) e [COMANDOS.md](COMANDOS.md).
 
+## Inicialização Completa
+
+Para inicializar corretamente o GenesisAI com todos os componentes ativados:
+
+1. **Ativar ambiente virtual:**
+   ```powershell
+   .venv\Scripts\Activate.ps1
+   ```
+
+2. **Configurar variável de ambiente do checkpoint:**
+   ```powershell
+   $env:GENESIS_CHECKPOINT_PATH="C:\AI\GenesisAI\checkpoints\baseline_*.pt"
+   ```
+
+3. **Iniciar o servidor:**
+   ```powershell
+   python -m uvicorn genesis.api.main:app --host 127.0.0.1 --port 8765
+   ```
+
+4. **Acessar o dashboard:**
+   [http://127.0.0.1:8765/](http://127.0.0.1:8765/)
+
+## Componentes Ativados
+
+O sistema agora opera com todos os componentes ativados conforme especificado:
+- ✅ Memória episódica (indexada automaticamente)
+- ✅ Memória semântica (ativada)  
+- ✅ Avaliador Moral (ativado)
+- ✅ Classificador de Personalidade (ativado)
+- ✅ Extrator de Entidades (ativado)
+- ✅ Sistema de Evolução (ativado)
+- ✅ Resumidor Local (ativado)
+
+## Funcionamento Automático
+
+O GenesisAI opera automaticamente seguindo os princípios descritos:
+- Aprendizado contínuo sem pré-treinamento
+- Segurança rigorosa e isolamento completo
+- Evolução controlada com validações comparativas
+- Atualizações automáticas quando critérios são atendidos
+
 ## Atualização Automática
 
 O GenesisAI agora suporta atualizações automáticas contínuas através de scripts especializados:

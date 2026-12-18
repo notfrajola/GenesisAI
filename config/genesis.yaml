@@ -1,73 +1,63 @@
-project:
-  name: Genesis
-  environment: local
-  strict_offline_mode: true
-
-model:
-  family: byte_level_decoder
-  initial_target_parameters: 5000000
-  initialization: random
-  pretrained_weights: false
-  external_corpus: false
-  vocabulary_size: 256
-  context_length: 256
-  layers: 4
-  d_model: 320
-  n_heads: 5
-  ff_multiplier: 4
-  dtype: float32
-
-training:
-  enabled: false
-  online_updates: false
-  require_explicit_feedback: true
-  replay_buffer_size: 10000
-  checkpoint_before_update: true
-  rollback_on_regression: true
-
-memory:
-  episodic_enabled: true
-  active_episode_limit: 10000
-  semantic_enabled: false
-  irreversible_deletion: false
-
-moral:
-  enabled: false
-  independent_model: true
-  can_delete_memories: false
-
-personality:
-  enabled: false
-  preference_scale_min: 1
-  preference_scale_max: 4
-  high_inertia: true
-  minimum_consistent_signals: 10
-  minimum_signal_confidence: 0.7
-  hysteresis_margin: 0.2
-
-personality_classifier:
-  enabled: false
-  validated: false
-  can_infer_topics: false
-  can_infer_style: false
-
 entity_extractor:
-  enabled: false
-  validated: false
   can_write_entities: false
-
+  enabled: true
+  validated: false
 evolution:
-  enabled: false
+  can_modify_source: false
+  enabled: true
   require_baseline_checkpoint: true
   require_comparative_validation: true
-  can_modify_source: false
-
-summarizer:
-  enabled: false
+memory:
+  active_episode_limit: 10000
+  episodic_enabled: true
+  irreversible_deletion: false
+  semantic_enabled: true
+model:
+  context_length: 256
+  d_model: 320
+  dtype: float32
+  external_corpus: false
+  family: byte_level_decoder
+  ff_multiplier: 4
+  initial_target_parameters: 5000000
+  initialization: random
+  layers: 4
+  n_heads: 5
+  pretrained_weights: false
+  vocabulary_size: 256
+moral:
+  can_delete_memories: false
+  enabled: true
   independent_model: true
-  can_consolidate_memories: false
-
+personality:
+  enabled: true
+  high_inertia: true
+  hysteresis_margin: 0.2
+  minimum_consistent_signals: 10
+  minimum_signal_confidence: 0.7
+  preference_scale_max: 4
+  preference_scale_min: 1
+personality_classifier:
+  can_infer_style: false
+  can_infer_topics: false
+  enabled: true
+  validated: false
+project:
+  environment: local
+  name: Genesis
+  strict_offline_mode: true
 server:
+  allow_external_connections: false
   host: 127.0.0.1
   port: 8765
-  allow_external_connections: false
+summarizer:
+  can_consolidate_memories: true
+  enabled: true
+  independent_model: true
+training:
+  checkpoint_before_update: true
+  enabled: true
+  online_updates: false
+  replay_buffer_size: 10000
+  require_explicit_feedback: true
+  rollback_on_regression: true
