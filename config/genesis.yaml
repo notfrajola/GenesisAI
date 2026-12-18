@@ -1,7 +1,7 @@
 entity_extractor:
   can_write_entities: false
   enabled: true
-  validated: false
+  validated: true
 evolution:
   can_modify_source: false
   enabled: true
@@ -41,7 +41,7 @@ personality_classifier:
   can_infer_style: false
   can_infer_topics: false
   enabled: true
-  validated: false
+  validated: true
 project:
   environment: local
   name: Genesis
