@@ -51,7 +51,7 @@ server:
   host: 127.0.0.1
   port: 8765
 summarizer:
-  can_consolidate_memories: true
+  can_consolidate_memories: false
   enabled: true
   independent_model: true
 training:
