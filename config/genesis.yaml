@@ -4,7 +4,7 @@ entity_extractor:
   validated: true
 evolution:
   can_modify_source: false
-  enabled: true
+  enabled: false
   require_baseline_checkpoint: true
   require_comparative_validation: true
 memory:
