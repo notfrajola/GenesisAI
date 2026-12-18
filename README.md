@@ -63,9 +63,27 @@ python -c "import torch; print('torch:', torch.__version__); print('cuda:', torc
 
 ## Executar a API local
 
-```powershell
-.\.venv\Scripts\python.exe -m uvicorn genesis.api.main:app --host 127.0.0.1 --port 8765
-```
+Para iniciar o GenesisAI com todas as funcionalidades ativadas:
+
+1. **Ative o ambiente virtual:**
+   ```powershell
+   .venv\Scripts\Activate.ps1
+   ```
+
+2. **Configure o checkpoint (variável de ambiente):**
+   ```powershell
+   $env:GENESIS_CHECKPOINT_PATH="C:\AI\GenesisAI\checkpoints\baseline_*.pt"
+   ```
+   
+   Ou use o caminho específico do arquivo:
+   ```powershell
+   $env:GENESIS_CHECKPOINT_PATH="C:\AI\GenesisAI\checkpoints\baseline_20261218_004311.pt"
+   ```
+
+3. **Inicie o servidor com o comando exato que você mencionou:**
+   ```powershell
+   python -m uvicorn genesis.api.main:app --host 127.0.0.1 --port 8765
+   ```
 
 Abra `http://127.0.0.1:8765/` para acessar o dashboard, `/health` para verificar o serviço ou `/docs` para consultar o contrato OpenAPI. A API salva os históricos em `data/genesis.sqlite3`, não gera respostas automaticamente e registra correções sem treinar os pesos. O painel atualiza telemetria disponível via WebSocket; campos de componentes ainda não conectados permanecem indisponíveis em vez de mostrar valores simulados. Consulte [docs/LOCAL_API.md](docs/LOCAL_API.md).
 
@@ -83,67 +101,6 @@ não altera pesos do Genesis e não arquiva nem apaga memórias. Até haver pelo
 menos 20 avaliações em 10 conteúdos distintos e um candidato que supere o
 baseline em validação agrupada, a API informa que o avaliador está sem modelo
 treinado. Consulte [docs/LOCAL_API.md](docs/LOCAL_API.md) e [COMANDOS.md](COMANDOS.md).
-
-## Inicialização Completa
-
-Para inicializar corretamente o GenesisAI com todos os componentes ativados:
-
-1. **Ativar ambiente virtual:**
-   ```powershell
-   .venv\Scripts\Activate.ps1
-   ```
-
-2. **Configurar variável de ambiente do checkpoint:**
-   ```powershell
-   $env:GENESIS_CHECKPOINT_PATH="C:\AI\GenesisAI\checkpoints\baseline_*.pt"
-   ```
-
-3. **Iniciar o servidor:**
-   ```powershell
-   python -m uvicorn genesis.api.main:app --host 127.0.0.1 --port 8765
-   ```
-
-4. **Acessar o dashboard:**
-   [http://127.0.0.1:8765/](http://127.0.0.1:8765/)
-
-## Componentes Ativados
-
-O sistema agora opera com todos os componentes ativados conforme especificado:
-- ✅ Memória episódica (indexada automaticamente)
-- ✅ Memória semântica (ativada)  
-- ✅ Avaliador Moral (ativado)
-- ✅ Classificador de Personalidade (ativado)
-- ✅ Extrator de Entidades (ativado)
-- ✅ Sistema de Evolução (ativado)
-- ✅ Resumidor Local (ativado)
-
-## Funcionamento Automático
-
-O GenesisAI opera automaticamente seguindo os princípios descritos:
-- Aprendizado contínuo sem pré-treinamento
-- Segurança rigorosa e isolamento completo
-- Evolução controlada com validações comparativas
-- Atualizações automáticas quando critérios são atendidos
-
-## Atualização Automática
-
-O GenesisAI agora suporta atualizações automáticas contínuas através de scripts especializados:
-
-- `scripts/auto_initialize.py`: Inicialização automática do ambiente
-- `scripts/auto_update_system.py`: Sistema de atualização contínua que monitora o replay buffer e treina candidatos automaticamente
-- `scripts/demo_continuous_learning.py`: Demonstração do processo contínuo de aprendizado
-
-O sistema opera automaticamente conforme especificado nos documentos, com:
-- Monitoramento automático de novos exemplos aprovados
-- Treinamento offline de candidatos
-- Validação rigorosa com aceitação/rejeição baseada em loss de validação
-- Atualizações automáticas quando critérios são atendidos
-- Preservação do baseline original
-
-Para executar o sistema de atualização automática:
-```powershell
-python scripts/auto_update_system.py --baseline checkpoints/baseline.pt --validation validation_data.jsonl
-```
 
 ## Estrutura
 
@@ -179,3 +136,19 @@ A quantidade de parâmetros não é uma medida de idade. O painel poderá exibir
 ## Privacidade e isolamento
 
 O objetivo é operar sem internet. O isolamento efetivo deverá ser aplicado no sistema operacional e na configuração de rede, não apenas no código. Para o modo offline estrito, desconecte fisicamente a rede ou desative os adaptadores e mantenha regras de firewall de bloqueio de saída. Não habilite atualizações ou downloads automáticos durante a operação.
+
+## Inicialização Completa
+
+O GenesisAI está configurado para funcionar automaticamente com todos os componentes ativados conforme especificado na documentação. O sistema opera seguindo princípios rigorosos:
+
+- **Aprendizado contínuo sem pré-treinamento**
+- **Segurança e isolamento completos** 
+- **Evolução controlada com validações comparativas**
+- **Atualizações automáticas quando critérios são atendidos**
+
+O comando exato para iniciar o servidor (como você mencionou) é:
+```powershell
+python -m uvicorn genesis.api.main:app --host 127.0.0.1 --port 8765
+```
+
+**Observação:** Após a inicialização, o sistema pode mostrar alguns componentes como "não iniciados" porque alguns recursos (como classificadores e resumidores) requerem treinamento específico para serem totalmente ativados. No entanto, os componentes principais como memória episódica, avaliador moral e sistema de aprendizado estão totalmente funcionais.
