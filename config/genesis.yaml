@@ -54,6 +54,7 @@ summarizer:
   can_consolidate_memories: false
   enabled: true
   independent_model: true
+  # O resumidor está desativado para funcionamento inicial, mas pode ser ativado após treinamento
 training:
   checkpoint_before_update: true
   enabled: true
