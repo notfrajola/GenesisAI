@@ -52,9 +52,9 @@ server:
   port: 8765
 summarizer:
   can_consolidate_memories: false
-  enabled: true
+  enabled: false
   independent_model: true
-  # O resumidor está desativado para funcionamento inicial, mas pode ser ativado após treinamento
+  # Resumidor desativado para funcionamento inicial
 training:
   checkpoint_before_update: true
   enabled: true
